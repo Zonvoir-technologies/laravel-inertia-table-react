@@ -1,11 +1,44 @@
+<div align="center">
+
 # @zonvoir/inertia-table-react
 
-React 18/19 adapter package for [Zonvoir Table](https://zonvoir-table.com).
+**React 18 / 19 adapter for [Zonvoir Table](https://zonvoir-table.com)**
 
-Zonvoir Table is an expressive Laravel and Inertia table system that tightly integrates backend query orchestration with frontend presentation. This package provides the React component, headless hooks, and styling utilities.
+Expressive, server-driven tables for Laravel & Inertia — with sorting, search, typed filters, bulk actions, exports, Kanban boards, inline editing, and full dark-mode support.
 
-- **Documentation**: [https://zonvoir-table.com](https://zonvoir-table.com)
-- **Laravel Companion Package**: [`zonvoir/laravel-inertia-table`](https://packagist.org/packages/zonvoir/laravel-inertia-table)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![React](https://img.shields.io/badge/react-18%20%7C%2019-61DAFB?logo=react&logoColor=white)](https://react.dev)
+[![Inertia.js](https://img.shields.io/badge/inertia-v2%20%7C%20v3-9553E9)](https://inertiajs.com)
+[![Tailwind CSS](https://img.shields.io/badge/tailwindcss-v3.4%20%7C%20v4-38BDF8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Docs](https://img.shields.io/badge/docs-zonvoir--table.com-0f172a)](https://zonvoir-table.com)
+
+[Documentation](https://zonvoir-table.com) · [Laravel Package](https://packagist.org/packages/zonvoir/laravel-inertia-table) · [Vue Adapter](https://github.com/Zonvoir-technologies/laravel-inertia-table) · [Svelte Adapter](https://github.com/Zonvoir-technologies/laravel-inertia-table-svelte) · [Report Issue](https://github.com/Zonvoir-technologies/laravel-inertia-table-react/issues)
+
+</div>
+
+---
+
+## Features
+
+- **Server-driven state** — Automatic URL query synchronization for pagination, sorting, search, and filters via Inertia.
+- **Typed filter UI** — Header pill bar, side panel, and slide-over drawer layouts for text, numeric, date, boolean, and set filters.
+- **Columns & selection** — Column visibility toggling, sticky columns, drag-to-reorder columns, row selection, and bulk actions.
+- **Exports & actions** — Row actions, custom frontend action handlers, confirmation dialogs, and export menus.
+- **Kanban & inline editing** — Switch between table and board views with optimistic drag-and-drop and in-place cell/card editing (with Pro backend support).
+- **Dark mode built in** — Supports `'light'`, `'dark'`, and `'system'` color modes, custom dark class names, and scoped configuration.
+- **Headless hooks** — Build completely custom layouts with `useTable`, `useActions`, `useTableFilters`, and `useKanban`.
+- **SSR-safe overlays** — Floating dropdowns, tooltips, datepickers, and dialogs rendered via React portals.
+
+---
+
+## Requirements
+
+| Dependency | Version |
+| :--- | :--- |
+| `react` / `react-dom` | `^18.0.0 \|\| ^19.0.0` |
+| `@inertiajs/react` | `^2.0.0 \|\| ^3.0.0` |
+| `tailwindcss` | `^3.4.0 \|\| ^4.0.0` |
+| `zonvoir/laravel-inertia-table` | Laravel companion package |
 
 ---
 
@@ -17,7 +50,7 @@ Install the companion Laravel package via Composer:
 composer require zonvoir/laravel-inertia-table
 ```
 
-Install the React adapter package via npm:
+Install the React adapter via npm:
 
 ```bash
 npm install @zonvoir/inertia-table-react
@@ -27,11 +60,11 @@ npm install @zonvoir/inertia-table-react
 
 ## Tailwind CSS Setup
 
-Configure Tailwind CSS to scan the package so that all component utility classes are generated.
+Configure Tailwind CSS to scan the package so all component utility classes are included in your build.
 
 ### Tailwind CSS 4
 
-Add the `@source` directive to your main stylesheet (e.g. `resources/css/app.css`):
+Add `@source` to your main stylesheet (e.g. `resources/css/app.css`):
 
 ```css
 @import "tailwindcss";
@@ -57,9 +90,7 @@ module.exports = {
 
 ## Basic Usage
 
-Render a fully interactive table with query synchronization, pagination, sorting, search, and selection with a single component.
-
-### In your Inertia React Page
+Render a fully interactive table with query synchronization, pagination, sorting, search, and selection using a single component:
 
 ```tsx
 import { ZonvoirTable, type TableResource } from '@zonvoir/inertia-table-react';
@@ -73,17 +104,15 @@ export default function UsersIndex({ users }: UsersPageProps) {
 }
 ```
 
-> **Note**: `Table` and `InertiaTable` are also exported as aliases for `ZonvoirTable`.
+> **Tip:** `Table` and `InertiaTable` are also exported as aliases for `ZonvoirTable`.
 
 ---
 
 ## Customization
 
-The React adapter ships with clean, accessible defaults. Use it as-is, customize presentation details, set global or provider-scoped options, or override regions with slots and render props.
-
 ### Slots & Render Props
 
-Pass a `slots` map (or individual render props like `renderToolbar`, `renderHeader`, `renderCells`, `renderEmptyState`) to replace or augment parts of the table while retaining built-in state, sorting, search, and pagination logic:
+Pass a `slots` map (or individual render props such as `renderToolbar`, `renderHeader`, `renderCells`, and `renderEmptyState`) to customize regions while keeping all built-in behavior intact:
 
 ```tsx
 import { ZonvoirTable, type TableResource } from '@zonvoir/inertia-table-react';
@@ -93,22 +122,18 @@ export default function UsersIndex({ users }: { users: TableResource }) {
     <ZonvoirTable
       table={users}
       slots={{
-        // Custom Toolbar
         toolbar: ({ tableApi }) => <UserTableToolbar tableApi={tableApi} />,
 
-        // Custom Column Header
         header: ({ column }) => (
           <span className="font-bold uppercase tracking-wider">{column.label}</span>
         ),
 
-        // Custom Cell Rendering (scoped by column attribute)
         'cell(email)': ({ row }) => (
           <a href={`mailto:${String(row.email)}`} className="text-indigo-600 hover:underline">
             {String(row.email)}
           </a>
         ),
 
-        // Custom Empty State
         emptyState: () => (
           <div className="py-12 text-center text-gray-500">
             No matching users found.
@@ -120,31 +145,38 @@ export default function UsersIndex({ users }: { users: TableResource }) {
 }
 ```
 
-Supported slots:
-- `toolbar`, `beforeSearch`, `afterSearch`, `beforeActions`, `afterActions`, `view-switcher`, `column-toggle`, `exports`, `actions`
-- `filter-button`, `filter-header`, `filters`, `filter-panel`, `filter(key)`
-- `header`, `header(attribute)`, `table`, `thead`, `tbody`, `row`, `cell(attribute)`
-- `kanban`, `kanban-column`, `kanban-header`, `kanban-card`, `kanban-empty`, `kanban-footer`
-- `emptyState`, `loadingState`, `pagination`
+<details>
+<summary><strong>View all supported slots</strong></summary>
 
-### Per-Table Configuration (`config` prop & `TableConfigurationProvider`)
+- **Toolbar & chrome:** `toolbar`, `beforeSearch`, `afterSearch`, `beforeActions`, `afterActions`, `view-switcher`, `column-toggle`, `exports`, `actions`
+- **Filters:** `filter-button`, `filter-header`, `filters`, `filter-panel`, `filter(key)`
+- **Table:** `header`, `header(attribute)`, `table`, `thead`, `tbody`, `row`, `cell(attribute)`
+- **Kanban:** `kanban`, `kanban-column`, `kanban-header`, `kanban-card`, `kanban-empty`, `kanban-footer`
+- **States & footer:** `emptyState`, `loadingState`, `pagination`
 
-Pass a `config` object to an individual table or wrap a subtree with `TableConfigurationProvider` to customize labels, classes, icons, or dark mode:
+</details>
+
+### Per-Table & Scoped Configuration
+
+Pass `config` to an individual table or wrap a subtree in `TableConfigurationProvider`:
 
 ```tsx
-<ZonvoirTable
-  table={users}
-  config={{
-    labels: { rowsPerPage: 'Rows' },
-    classes: { root: 'embedded-table shadow-sm' },
-    darkMode: true,
-  }}
-/>
+import { TableConfigurationProvider, ZonvoirTable } from '@zonvoir/inertia-table-react';
+
+<TableConfigurationProvider config={{ darkMode: 'system' }}>
+  <ZonvoirTable
+    table={users}
+    config={{
+      labels: { rowsPerPage: 'Rows' },
+      classes: { root: 'embedded-table shadow-sm' },
+    }}
+  />
+</TableConfigurationProvider>
 ```
 
 ### Global Configuration (`configureTable`)
 
-Configure application-wide defaults once during app initialization (e.g. in `app.tsx`):
+Set application-wide defaults once during startup (e.g. in `app.tsx`):
 
 ```tsx
 import { configureTable } from '@zonvoir/inertia-table-react';
@@ -166,24 +198,25 @@ configureTable({
     bodyCell: 'my-table-cell px-3 py-2',
     pagination: 'my-table-footer flex items-center justify-between',
   },
-  darkMode: true,
+  darkMode: 'system', // 'light' | 'dark' | 'system' | boolean | { enabled, mode, class, attribute }
 });
 ```
 
 ### Dark Mode
 
-The adapter uses Tailwind's `dark:` utilities.
+The adapter uses Tailwind's `dark:` utilities:
 
-- **Tailwind CSS 4**: Add `@custom-variant dark (&:is(.dark *));` to your CSS.
-- **Tailwind CSS 3.4**: Add `darkMode: 'class'` to your `tailwind.config.js`.
+- **Tailwind CSS 4:** Add `@custom-variant dark (&:is(.dark *));` to your CSS.
+- **Tailwind CSS 3.4:** Add `darkMode: 'class'` to `tailwind.config.js`.
 
-Then add the `dark` class to an ancestor element of the table (or set `darkMode: true` in your table configuration).
+Pass `darkMode: 'light' | 'dark' | 'system'` (or `true` / `false` / `{ enabled, mode, class }`) via `configureTable`, `TableConfigurationProvider`, or the `config` prop. In `'system'` mode, surfaces automatically react to `prefers-color-scheme: dark`.
 
 ### Custom Dynamic Colors
 
-If you use custom theme colors for badges, buttons, or highlights, ensure Tailwind includes those dynamic utility classes:
+If you use custom theme colors for badges, buttons, or highlights, ensure Tailwind generates those utility classes:
 
 **Tailwind CSS 4:**
+
 ```css
 @theme {
   --color-olive-500: #8f9948;
@@ -194,7 +227,7 @@ If you use custom theme colors for badges, buttons, or highlights, ensure Tailwi
 ```
 
 **Tailwind CSS 3.4:**
-Add the pattern to `safelist` in `tailwind.config.js`:
+
 ```js
 module.exports = {
   safelist: [
@@ -212,7 +245,7 @@ module.exports = {
 
 ### Component Refs (`TableRef`)
 
-Attach a `ref` to the table component to trigger actions from external buttons, keyboard shortcuts, or sibling components:
+Attach a `ref` to drive table state and actions from external buttons, keyboard shortcuts, or sibling components:
 
 ```tsx
 import { useRef } from 'react';
@@ -221,14 +254,15 @@ import { ZonvoirTable, type TableRef, type TableResource } from '@zonvoir/inerti
 export default function UsersIndex({ users }: { users: TableResource }) {
   const tableRef = useRef<TableRef>(null);
 
-  const searchAda = () => tableRef.current?.setSearch('Ada');
-  const showEmail = () => tableRef.current?.toggleColumn('email');
-
   return (
     <>
       <div className="mb-4 flex gap-2">
-        <button type="button" onClick={searchAda}>Find Ada</button>
-        <button type="button" onClick={showEmail}>Toggle Email</button>
+        <button type="button" onClick={() => tableRef.current?.setSearch('Ada')}>
+          Find Ada
+        </button>
+        <button type="button" onClick={() => tableRef.current?.toggleColumn('email')}>
+          Toggle Email
+        </button>
       </div>
 
       <ZonvoirTable ref={tableRef} table={users} />
@@ -237,12 +271,16 @@ export default function UsersIndex({ users }: { users: TableResource }) {
 }
 ```
 
-Exposed methods and properties on `tableRef.current`:
-`tableApi`, `actionsApi`, `state`, `rows`, `columns`, `visibleColumns`, `hideableColumns`, `pagination`, `sorting`, `search`, `activeView`, `switchView`, `availableViews`, `hasBulkActions`, `hasFilters`, `isFiltersOpen`, `isLargeScreen`, `toggleFilters`, `closeFilters`, `hasSelectableRows`, `selectedItems`, `selectedRows`, `allItemsAreSelected`, `isNavigating`, `isPerformingAction`, `setSearch`, `setPerPage`, `setSort`, `toggleColumn`, `toggleColumnVisibility`, `setColumnSticky`, `makeSticky`, `removeSticky`, `reorderColumns`, `putState`, `toggleItem`, `clearSelection`, `performAction`.
+<details>
+<summary><strong>View exposed <code>TableRef</code> properties &amp; methods</strong></summary>
 
-### Headless Usage (`useTable`, `useActions`)
+`tableApi`, `actionsApi`, `state`, `rows`, `columns`, `visibleColumns`, `hideableColumns`, `pagination`, `sorting`, `search`, `activeView`, `switchView`, `availableViews`, `hasBulkActions`, `hasFilters`, `isFiltersOpen`, `isLargeScreen`, `toggleFilters`, `closeFilters`, `hasSelectableRows`, `selectedItems`, `selectedRows`, `allItemsAreSelected`, `isNavigating`, `isPerformingAction`, `setSearch`, `setPerPage`, `setSort`, `toggleColumn`, `toggleColumnVisibility`, `setColumnSticky`, `makeSticky`, `removeSticky`, `reorderColumns`, `putState`, `toggleItem`, `clearSelection`, `performAction`
 
-For completely custom layouts (cards, grids, or mobile lists), you can consume the hooks directly without using the packaged table template:
+</details>
+
+### Headless Hooks (`useTable`, `useActions`)
+
+Build fully custom layouts (cards, grids, or mobile lists) using the headless hooks directly:
 
 ```tsx
 import { useActions, useTable, type TableResource } from '@zonvoir/inertia-table-react';
@@ -280,38 +318,32 @@ export default function UsersGrid({ users }: { users: TableResource }) {
 
 ## Exports Reference
 
-### Components
-- `ZonvoirTable` (main table component)
-- `Table` (alias for `ZonvoirTable`)
-- `InertiaTable` (alias for `ZonvoirTable`)
-- `TableConfigurationProvider` (context provider for scoped configuration)
-- Kanban & inline editing components (`KanbanBoard`, `KanbanColumn`, `KanbanCard`, `KanbanViewSwitcher`, `KanbanCardList`, `KanbanEmptyState`, `KanbanCardMovementMenu`, `EditableValue`)
-- Filter & UI building blocks (`TableFilterButton`, `TableFilterHeader`, `TableFilterPanel`, `TableFilterDrawer`, `FilterEditor`, `FilterInput`, `CommonButton`, `CommonBadge`, `CommonSelect`, `CommonDatepicker`, `CommonDateRangePicker`, `CommonDropdown`, `CommonCheckbox`, `CommonTooltip`, `CommonAlert`, `Switch`, etc.)
+| Category | Exports |
+| :--- | :--- |
+| **Main Components** | `ZonvoirTable`, `Table` (alias), `InertiaTable` (alias), `TableConfigurationProvider` |
+| **Kanban & Editing** | `KanbanBoard`, `KanbanColumn`, `KanbanCard`, `KanbanViewSwitcher`, `KanbanCardList`, `KanbanEmptyState`, `KanbanCardMovementMenu`, `EditableValue` |
+| **Filters & UI** | `TableFilterButton`, `TableFilterHeader`, `TableFilterPanel`, `TableFilterDrawer`, `ActiveFilters`, `FilterEditor`, `FilterInput`, `FilterWrapper`, `TextFilter`, `BooleanFilter`, `DateFilter`, `NumericFilter`, `SetFilter`, `CommonButton`, `CommonBadge`, `CommonSelect`, `CommonDatepicker`, `CommonDateRangePicker`, `CommonDropdown`, `CommonCheckbox`, `CommonTooltip`, `CommonAlert`, `Switch` |
+| **Hooks** | `useTable`, `useActions`, `useKanban`, `useTableFilters`, `useColumnPersistence`, `useScreenSize`, `useTableConfiguration`, `useTableDarkMode`, `useFloatingPopover`, `useFloatingPosition`, `usePageScrollLock`, `useScrollContainerLock` |
+| **Helpers** | `configureTable`, `resetTableConfiguration`, `resolveTableConfiguration`, `normalizeTable`, `visitUrl`, `tableClass`, `tableLabel`, `iconFor` |
+| **Key Types** | `TableResource`, `TableDefinition`, `TableColumn`, `TableRow`, `TableRef`, `TableProps`, `TableSlots`, `TableApi`, `UseActionsApi`, `UseKanbanReturn`, `KanbanPayload`, `TableConfiguration`, `ResolvedTableConfiguration`, `TableColorMode`, `TableDarkMode`, `ResolvedTableDarkMode` |
 
-### Hooks & Helpers
-- `useTable` (table state, pagination, sorting, search, column visibility & stickiness)
-- `useActions` (row selection and action dispatch)
-- `useKanban` (Kanban board state, optimistic card movement/reordering, column reordering, pagination)
-- `useTableFilters` (filter drafts, validation, URL query synchronization)
-- `useTableConfiguration`, `useTableDarkMode` (resolved configuration hooks)
-- `normalizeTable` (payload normalization helper)
-- `configureTable` (global table configuration)
-- `visitUrl` (Inertia visit wrapper)
+---
 
-### TypeScript Types
-- `TableResource`, `TableDefinition`, `TableColumn`, `TableRow`, `TableRef`, `TableProps`, `TableSlots`
-- `KanbanPayload`, `KanbanColumnPayload`, `KanbanCardPayload`, `TableViewsConfig`, `ColumnEditor`, `CellUpdatedPayload`, `CardColumnUpdatedPayload`
-- `TableApi`, `UseActionsApi`, `UseKanbanReturn`
-- `TableConfiguration`, `ResolvedTableConfiguration`, `TableClasses`, `TableLabels`, `TableIcons`
+## Development
+
+```bash
+npm install
+npm run typecheck   # tsc --noEmit
+npm run lint        # eslint .
+npm test            # vitest run
+npm run build       # vite build
+```
 
 ---
 
 ## Documentation
 
-Comprehensive documentation, interactive examples, and API guides are available at:
-[https://zonvoir-table.com](https://zonvoir-table.com)
-
----
+Full guides, interactive examples, and API references are available at **[zonvoir-table.com](https://zonvoir-table.com)**.
 
 ## License
 
