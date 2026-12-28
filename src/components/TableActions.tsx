@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { runServerAction, type ActionErrorPayload } from '../hooks/useActions';
 import type { CustomActionContext, CustomActionHandler } from '../hooks/useActions';
-import { dispatchCustomAction, useCustomActionHandler, useTableContext } from '../hooks/useTableContext';
+import { useActionErrorHandler, dispatchCustomAction, useCustomActionHandler, useTableContext } from '../hooks/useTableContext';
 import type { ButtonVariants, TableAction, TableMetaValue, TableDefinition, TableRow, TableRowKey } from '../types/table';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
@@ -42,9 +42,11 @@ export default function TableActions({
   scrollLockSelector,
   renderAfter,
   onCustomAction,
-  onError,
+  onError: errorHandler,
   onExecuted,
 }: TableActionsProps) {
+  const inheritedError = useActionErrorHandler();
+  const onError = errorHandler ?? inheritedError;
   const customActionHandler = useCustomActionHandler();
   const injectedTable = useTableContext();
   const tableConfig = useTableConfiguration();
@@ -137,25 +139,23 @@ export default function TableActions({
     if (!endpoint) return;
 
     runServerAction(endpoint, action, {
-        table: table.meta.table,
-        action: action.key,
-        keys,
-        selectionMode,
-        data: action.data ?? {},
+      table: table.meta.table,
+      action: action.key,
+      keys,
+      selectionMode,
+      data: action.data ?? {},
     }, setLoadingAction, onExecuted, onError);
   };
 
   const execute = (action: TableAction, event: MouseEvent): void => {
     event.stopPropagation();
 
-    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) {
-      return;
-    }
-
     if (isDisabled(action)) {
       event.preventDefault();
       return;
     }
+
+    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) return;
 
     event.preventDefault();
 
@@ -208,6 +208,7 @@ export default function TableActions({
                     <a
                       key={action.key}
                       role="menuitem"
+                      tabIndex={disabled ? -1 : 0}
                       href={canNavigate(action) ? resolvedUrl ?? undefined : undefined}
                       target={action.url.target ?? undefined}
                       rel={action.url.target === '_blank' ? 'noopener noreferrer' : undefined}

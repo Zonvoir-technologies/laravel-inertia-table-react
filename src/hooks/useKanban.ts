@@ -1,3 +1,4 @@
+import { MAX_REORDER_CARDS } from '../helpers/kanbanLimits';
 import { useTableConfiguration } from '../config/tableConfig';
 import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -172,7 +173,10 @@ const revertMove = (
     fromIndex: number;
   },
 ): KanbanColumnPayload[] => {
-  const nextColumns = cloneColumns(currentColumns);
+  const nextColumns = currentColumns.map(column =>
+    column.key === move.fromColumnKey || column.key === move.toColumnKey
+      ? { ...column, cards: [...column.cards] } : column,
+  );
   const currentInfo = findCardIn(nextColumns, move.card.id);
   const sourceColumn = nextColumns.find((c) => c.key === move.fromColumnKey);
   if (!sourceColumn) {
@@ -196,7 +200,7 @@ const reorderColumnCards = (
   columnKey: string,
   targetOrderIds: Array<string | number>,
 ): KanbanColumnPayload[] => {
-  const nextColumns = cloneColumns(currentColumns);
+  const nextColumns = currentColumns.map(column => column.key === columnKey ? { ...column } : column);
   const targetCol = nextColumns.find((c) => c.key === columnKey);
   if (!targetCol) {
     return currentColumns;
@@ -369,7 +373,9 @@ export function useKanban(
     const cardInfo = findCardIn(sourceColumns, cardId);
     if (!cardInfo) return { nextColumns: sourceColumns, updatedCard: null };
 
-    const nextColumns = cloneColumns(sourceColumns);
+    const nextColumns = sourceColumns.map(item =>
+      item.key === cardInfo.column.key ? { ...item, cards: [...item.cards] } : item,
+    );
     const nextInfo = findCardIn(nextColumns, cardId);
     if (!nextInfo) return { nextColumns: sourceColumns, updatedCard: null };
 
@@ -442,19 +448,19 @@ export function useKanban(
   ): Promise<{ success: boolean; card?: KanbanCardPayload; error?: string }> => {
     const cardKey = String(cardId);
     if (inFlightCardIdsRef.current.has(cardKey)) {
-      return { success: false, error: 'Card mutation already in flight' };
+      return { success: false, error: labels.moveBusy };
     }
 
     const currentColumns = getColumns();
     const cardInfo = findCardIn(currentColumns, cardId);
     if (!cardInfo) {
-      return { success: false, error: 'Card not found' };
+      return { success: false, error: labels.unknownCard };
     }
 
     const { card, column: sourceCol, index: fromIndex } = cardInfo;
 
     if (!isValidDestination(card, destinationColumnKey)) {
-      return { success: false, error: 'Invalid destination column' };
+      return { success: false, error: labels.invalidDestination };
     }
 
     const destCol = currentColumns.find((c) => c.key === destinationColumnKey);
@@ -475,7 +481,7 @@ export function useKanban(
 
     setColumns(applyMove(currentColumns, cardId, sourceCol.key, destinationColumnKey, movedCard, targetIndex));
 
-    setStatusMessage(`Moving card "${card.title || cardId}" to ${destCol.label}...`);
+    setStatusMessage(`${labels.cardMoving} "${card.title || cardId}" ${labels.cardDestination} ${destCol.label}...`);
 
     const currentKanban = kanbanRef.current;
     const configuredEndpoint = currentKanban?.endpoints?.move ?? '/zonvoir-table/kanban/move';
@@ -564,7 +570,7 @@ export function useKanban(
         await commitState();
       }
 
-      setStatusMessage(`Card "${card.title || cardId}" moved to ${destCol.label}`);
+      setStatusMessage(`${labels.cardMoved} "${card.title || cardId}" ${labels.cardMovedTo} ${destCol.label}`);
       optionsRef.current.onCardMoved?.({
         cardId,
         fromColumn: sourceCol.key,
@@ -591,7 +597,7 @@ export function useKanban(
       inFlightCardIdsRef.current.delete(cardKey);
       setInFlightCardIds(new Set(inFlightCardIdsRef.current));
     }
-  }, [commitState, getColumns, getCommittedColumns, isValidDestination, setColumns, labels.cardMoveFailed, labels.moveCancelled]);
+  }, [commitState, getColumns, getCommittedColumns, isValidDestination, setColumns, labels]);
 
   const reorderCards = useCallback(async (
     columnKey: string,
@@ -599,20 +605,20 @@ export function useKanban(
   ): Promise<{ success: boolean; error?: string }> => {
     const currentKanban = kanbanRef.current;
     if (!currentKanban?.capabilities?.reorderCards) {
-      return { success: false, error: 'Card reordering is disabled' };
+      return { success: false, error: labels.cardReorderDisabled };
     }
 
     const currentColumns = getColumns();
     const column = currentColumns.find((c) => c.key === columnKey);
     if (!column) {
-      return { success: false, error: 'Column not found' };
+      return { success: false, error: labels.unknownColumn };
     }
 
     if (inFlightColumnKeysRef.current.has(columnKey)) {
-      return { success: false, error: 'Reordering already in progress' };
+      return { success: false, error: labels.reorderBusy };
     }
 
-    if (column.cards.length > 500 || newCardIds.length > 500) {
+    if (column.cards.length > MAX_REORDER_CARDS || newCardIds.length > MAX_REORDER_CARDS) {
       const error = labels.loadLimit ?? 'Reordering is limited to 500 loaded cards per column.';
       optionsRef.current.onError?.(error);
       return { success: false, error };
@@ -628,7 +634,7 @@ export function useKanban(
 
     setColumns(reorderColumnCards(currentColumns, columnKey, newCardIds));
 
-    setStatusMessage(`Reordering cards in ${column.label}...`);
+    setStatusMessage(`${labels.reorderStart} ${column.label}...`);
 
     const configuredEndpoint = currentKanban?.endpoints?.reorder ?? '/zonvoir-table/kanban/reorder';
     const table = optionsRef.current.table;
@@ -658,7 +664,7 @@ export function useKanban(
       committedColumnsRef.current = nextCommitted;
       await commitState();
 
-      setStatusMessage(`Cards reordered in ${column.label}`);
+      setStatusMessage(`${labels.reorderDone} ${column.label}`);
       optionsRef.current.onCardReordered?.({ column: columnKey, ids: newCardIds });
 
       return { success: true };
@@ -674,14 +680,14 @@ export function useKanban(
       inFlightColumnKeysRef.current.delete(columnKey);
       setInFlightColumnKeys(new Set(inFlightColumnKeysRef.current));
     }
-  }, [commitState, getColumns, getCommittedColumns, setColumns, labels.cardReorderFailed, labels.loadLimit]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns, labels]);
 
   const reorderColumns = useCallback(async (
     newColumnKeys: string[],
   ): Promise<{ success: boolean; error?: string }> => {
     const currentKanban = kanbanRef.current;
     if (!currentKanban?.capabilities?.reorderColumns) {
-      return { success: false, error: 'Column reordering is disabled' };
+      return { success: false, error: labels.columnSaveDisabled };
     }
 
     if (isReorderingColumnsRef.current) {
@@ -698,7 +704,7 @@ export function useKanban(
     setErrorMessage(null);
 
     setColumns(reorderColumnList(currentColumns, newColumnKeys));
-    setStatusMessage('Reordered columns');
+    setStatusMessage(labels.columnsReordered);
 
     const table = optionsRef.current.table;
     const configuredEndpoint = optionsRef.current.preferenceEndpoint ?? (table?.meta?.preferenceEndpoint as string | undefined) ?? '/zonvoir-table/preferences';
@@ -723,7 +729,7 @@ export function useKanban(
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
-        const message = errorData?.message ?? `Failed to save column order (status ${response.status})`;
+        const message = errorData?.message ?? `${labels.columnOrderFailed} (status ${response.status})`;
         throw new Error(message);
       }
 
@@ -734,23 +740,24 @@ export function useKanban(
       return { success: true };
     } catch (err) {
       setColumns(reorderColumnList(getColumns(), currentKeys));
-      const message = err instanceof Error ? err.message : 'Failed to save column order';
+      const message = err instanceof Error ? err.message : labels.columnOrderFailed;
       setErrorMessage(message);
-      setStatusMessage(`Failed to save column order: ${message}`);
+      setStatusMessage(`${labels.columnOrderFailed}: ${message}`);
       optionsRef.current.onError?.(message);
 
       return { success: false, error: message };
     } finally {
       isReorderingColumnsRef.current = false;
     }
-  }, [commitState, getColumns, getCommittedColumns, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns, labels]);
 
   const appendCards = useCallback((
     columnKey: string,
     newCards: KanbanCardPayload[],
     pagination: KanbanColumnPagination,
   ): void => {
-    const nextColumns = cloneColumns(getColumns());
+    const nextColumns = getColumns().map(column => column.key === columnKey
+      ? { ...column, cards: [...column.cards], pagination: { ...column.pagination } } : column);
     const column = nextColumns.find((c) => c.key === columnKey);
     if (!column) {
       return;
@@ -771,9 +778,9 @@ export function useKanban(
     }
 
     const nextPage = column.pagination.page + 1;
-    setStatusMessage(`Loading more cards for ${column.label}...`);
+    setStatusMessage(`${labels.loadingMore} ${column.label}...`);
     optionsRef.current.onLoadMore?.({ column: columnKey, page: nextPage });
-  }, [getColumns]);
+  }, [getColumns, labels.loadingMore]);
 
   const clearError = useCallback((): void => {
     setErrorMessage(null);

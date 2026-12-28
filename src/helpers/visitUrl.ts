@@ -13,6 +13,7 @@ export type VisitUrlOptions = {
   preserveUrl?: boolean;
   onSuccess?: () => void;
   onError?: (errors: Record<string, string | string[]>) => void;
+  onCancelToken?: (token: { cancel: () => void }) => void;
   onCancel?: () => void;
   onFinish?: () => void;
 }

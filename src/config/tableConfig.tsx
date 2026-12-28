@@ -9,7 +9,39 @@ export type TableIconProps = {
 
 export type TableIcon = string | ComponentType<TableIconProps>;
 
-export type TableLabels = {
+type AdditionalLabels = {
+  isNullAria: string;
+  filterValues: string;
+  moveBusy: string;
+  unknownCard: string;
+  invalidDestination: string;
+  unknownColumn: string;
+  cardReorderDisabled: string;
+  reorderBusy: string;
+  columnSaveDisabled: string;
+  columnOrderFailed: string;
+  columnsReordered: string;
+  cardMovedTo: string;
+  cardDestination: string;
+  cardMoved: string;
+  cardMoving: string;
+  selectValues: string;
+  booleanNotNull: string;
+  booleanNull: string;
+  loadingMore: string;
+  reorderDone: string;
+  reorderStart: string;
+  invalidEdit: string;
+  selectValue: string;
+  filterValue: string;
+  filterPrompt: string;
+  editCancelled: string;
+  editFailed: string;
+  editImage: string;
+  editOrigin: string;
+  editMissing: string;
+  editValue: string;
+  dateRangePlaceholder: string;
   moveCancelled: string;
   loadLimit: string;
   toDate: string;
@@ -29,6 +61,9 @@ export type TableLabels = {
   previousMonth: string;
   no: string;
   yes: string;
+};
+
+export type TableLabels = Partial<AdditionalLabels> & {
   actions: string;
   ascending: string;
   clear: string;
@@ -296,7 +331,7 @@ export type TableConfiguration = {
 export type ResolvedTableConfiguration = {
   icons: TableIcons;
   classes: TableClasses;
-  labels: TableLabels;
+  labels: TableLabels & AdditionalLabels;
   darkMode: ResolvedTableDarkMode;
 };
 
@@ -433,6 +468,38 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     viewSwitcherButtonInactive: 'text-slate-600 hover:text-slate-900',
   },
   labels: {
+    isNullAria: 'is null',
+    filterValues: 'Filter values',
+    moveBusy: 'Card mutation already in flight',
+    unknownCard: 'Card not found',
+    invalidDestination: 'Invalid destination column',
+    unknownColumn: 'Column not found',
+    cardReorderDisabled: 'Card reordering is disabled',
+    reorderBusy: 'Reordering already in progress',
+    columnSaveDisabled: 'Column reordering is disabled',
+    columnOrderFailed: 'Failed to save column order',
+    columnsReordered: 'Reordered columns',
+    cardMovedTo: 'moved to',
+    cardDestination: 'to',
+    cardMoved: 'Card',
+    cardMoving: 'Moving card',
+    selectValues: 'Select values...',
+    booleanNotNull: 'Is not null',
+    booleanNull: 'Is null',
+    loadingMore: 'Loading more cards for',
+    reorderDone: 'Cards reordered in',
+    reorderStart: 'Reordering cards in',
+    invalidEdit: 'Unable to update this value',
+    selectValue: 'Select a value',
+    filterValue: 'Filter value',
+    filterPrompt: 'Filter',
+    editCancelled: 'Value update was cancelled.',
+    editFailed: 'Unable to update this value.',
+    editImage: 'Image URLs must use a supported and safe URL scheme.',
+    editOrigin: 'The update endpoint must use the same origin.',
+    editMissing: 'This editable field is missing its update configuration.',
+    editValue: 'Edit',
+    dateRangePlaceholder: 'Select date range...',
     moveCancelled: 'Card movement was cancelled',
     loadLimit: 'Reordering is limited to 500 loaded cards per column.',
     toDate: 'To date...',

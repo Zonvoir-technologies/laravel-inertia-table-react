@@ -83,7 +83,7 @@ export type UseActionsOptions = {
   selectionMode?: ActionSelectionMode;
   onCustomAction?: CustomActionHandler;
   onExecuted?: (payload: ActionExecutionPayload) => void;
-  /** Called when a custom action handler rejects or throws. */
+  /** Receives thrown or rejected custom actions and server validation errors. */
   onError?: (payload: ActionErrorPayload) => void;
 };
 

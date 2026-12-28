@@ -13,9 +13,12 @@ import {
   type Ref,
 } from 'react';
 import { twMerge } from 'tailwind-merge';
+import { useTableSelection } from '../hooks/useTableSelection';
+import { useStickyColumns } from '../hooks/useStickyColumns';
 import { useTable, type TableApi, type TableState as UseTableState } from '../hooks/useTable';
 import {
   useActions,
+  type ActionErrorPayload,
   type CustomActionContext,
   type CustomActionHandler,
   type UseActionsApi,
@@ -246,6 +249,7 @@ export type TableProps<T extends TableRow = TableRow> = {
   renderPagination?: TableSlots<T>['pagination'];
   renderFilter?: Record<string, CustomFilterRenderer | undefined>;
   onPersistError?: (order: string[]) => void;
+  onActionError?: (payload: ActionErrorPayload) => void;
   onCustomAction?: CustomActionHandler;
   onRowClick?: (row: T, column: TableColumn | null, event: MouseEvent) => void;
   onCellClick?: (payload: CellClickPayload<T>) => void;
@@ -314,18 +318,6 @@ export type TableRef<T extends TableRow = TableRow> = {
 };
 
 export type { CellClickPayload };
-
-const isStickyColumn = (column: TableColumn): boolean =>
-  Boolean(column.sticky ?? column.meta.defaultToSticky);
-
-const columnSelector = (attribute: string): string => {
-  const escapedAttribute: string =
-    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-      ? CSS.escape(attribute)
-      : attribute.replace(/"/g, '\\"');
-
-  return `th[data-column="${escapedAttribute}"]`;
-};
 
 const normalizeUrl = (value: TableUrlValue | undefined): TableUrl | null => {
   if (!value) {
@@ -396,6 +388,7 @@ function TableContent<T extends TableRow>(
     renderPagination,
     renderFilter,
     onPersistError,
+    onActionError,
     onCustomAction,
     onRowClick,
     onCellClick,
@@ -438,7 +431,7 @@ function TableContent<T extends TableRow>(
       hasChildListener = false,
     ): void | PromiseLike<void> => {
       if (onCustomAction) return onCustomAction(action, keys, onFinish, context);
-      if (!hasChildListener && !onCustomAction) {
+      if (!hasChildListener) {
         onFinish();
       }
     },
@@ -447,15 +440,8 @@ function TableContent<T extends TableRow>(
 
   const tableApi = useTable<T>(tableDefinition, true);
   const tableElementRef = useRef<HTMLTableElement | null>(null);
-  const [stickyOffsets, setStickyOffsets] = useState<Record<string, number>>({});
-  const [stickySides, setStickySides] = useState<Record<string, 'left' | 'right'>>({});
-  const [selectedRows, setSelectedRows] = useState<Set<TableRowKey>>(() => new Set<TableRowKey>());
-  const selectionMode: SelectionMode = 'page';
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
-  const clearSelection = useCallback((): void => {
-    setSelectedRows(new Set<TableRowKey>());
-  }, []);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
   const localSearch = tableApi.search;
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -520,32 +506,10 @@ function TableContent<T extends TableRow>(
 
   const emptyState: TableEmptyState = tableDefinition.emptyState || {};
 
-  const rowSelectionKey = tableDefinition.rowSelectionKey;
-  const selectable = selectableProp && tableDefinition.selectable;
-  const persistRowSelectionAcrossPages = tableDefinition.persistRowSelectionAcrossPages;
-
-  const rowKey = useCallback(
-    (row: T): TableRowKey | null => {
-      if (!rowSelectionKey) {
-        return null;
-      }
-
-      const value = row[rowSelectionKey];
-      return typeof value === 'string' || typeof value === 'number' ? value : null;
-    },
-    [rowSelectionKey],
-  );
-
-  const selectableRows = useMemo(
-    (): T[] => rows.filter((row: T): boolean => row._selectable !== false && rowKey(row) !== null),
-    [rowKey, rows],
-  );
-
-  const hasSelectableRows = selectable && selectableRows.length > 0;
-  const selectedRowKeys = useMemo(
-    (): TableRowKey[] => Array.from(selectedRows),
-    [selectedRows],
-  );
+  const {
+    rowKey, selectedRows, selectedRowKeys, clearSelection, selectable, hasSelectableRows,
+    allVisibleRowsSelected, toggleItem, toggleAllVisibleRows, toggleRowSelection,
+  } = useTableSelection(rows, tableDefinition, selectableProp, tableApi.search);
 
   const bulkActions = useMemo(
     (): TableAction[] => tableDefinition.actions.filter((action: TableAction): boolean => Boolean(action.bulk) && !action.hidden),
@@ -559,8 +523,9 @@ function TableContent<T extends TableRow>(
 
   const actionsApi = useActions<T>(tableDefinition, {
     onCustomAction: handleCustomAction,
+    onError: onActionError,
     selectedKeys: selectedRowKeys,
-    selectionMode,
+    selectionMode: 'page',
   });
 
   const visibleColumnCount = Math.max(visibleColumns.length + (selectable ? 1 : 0), 1);
@@ -585,115 +550,17 @@ function TableContent<T extends TableRow>(
 
   const hasMultipleViews = availableViews.length > 1;
 
-  const allVisibleRowsSelected =
-    hasSelectableRows &&
-    selectableRows.every((row: T): boolean => {
-      const key: TableRowKey | null = rowKey(row);
-      return key !== null && selectedRows.has(key);
-    });
-
-  const stickySideFor = useCallback(
-    (column: TableColumn): 'left' | 'right' => {
-      const index: number = visibleColumns.findIndex(
-        (visibleColumn: TableColumn): boolean => visibleColumn.attribute === column.attribute,
-      );
-      return index >= visibleColumns.length / 2 ? 'right' : 'left';
-    },
-    [visibleColumns],
-  );
+  const { stickyOffsets, stickySides, measureStickyOffsets } =
+    useStickyColumns(tableElementRef, visibleColumns);
 
   const isColumnSticky = useCallback(
     (column: TableColumn): boolean => tableApi.isColumnSticky(column.attribute),
     [tableApi],
   );
 
-  const measureStickyOffsets = useCallback(async (): Promise<void> => {
-    const table = tableElementRef.current;
-
-    if (!table) {
-      setStickyOffsets({});
-      setStickySides({});
-      return;
-    }
-
-    const offsets: Record<string, number> = {};
-    const sides: Record<string, 'left' | 'right'> = {};
-    let leftOffset = 0;
-    let rightOffset = 0;
-
-    for (const column of visibleColumns) {
-      if (!isStickyColumn(column) || stickySideFor(column) !== 'left') {
-        continue;
-      }
-
-      offsets[column.attribute] = leftOffset;
-      sides[column.attribute] = 'left';
-
-      const headerCell = table.querySelector<HTMLElement>(columnSelector(column.attribute));
-      leftOffset += headerCell?.offsetWidth ?? 0;
-    }
-
-    for (const column of [...visibleColumns].reverse()) {
-      if (!isStickyColumn(column) || stickySideFor(column) !== 'right') {
-        continue;
-      }
-
-      offsets[column.attribute] = rightOffset;
-      sides[column.attribute] = 'right';
-
-      const headerCell = table.querySelector<HTMLElement>(columnSelector(column.attribute));
-      rightOffset += headerCell?.offsetWidth ?? 0;
-    }
-
-    setStickyOffsets(offsets);
-    setStickySides(sides);
-  }, [stickySideFor, visibleColumns]);
-
   useEffect(() => {
     tableApi.setLoading(loading);
   }, [loading, tableApi]);
-
-  const stickySignature = visibleColumns
-    .map((column: TableColumn): string => `${column.attribute}:${isStickyColumn(column) ? 'sticky' : 'static'}`)
-    .join('|');
-
-  useEffect(() => {
-    void measureStickyOffsets();
-  }, [measureStickyOffsets, stickySignature]);
-
-  const rowsSignature = rows.map((row: T): TableRowKey | null => rowKey(row)).join('\u001f');
-  const prevRowsSignatureRef = useRef(rowsSignature);
-  const lastSearchRef = useRef(tableApi.search);
-
-  useEffect(() => {
-    if (prevRowsSignatureRef.current === rowsSignature) {
-      return;
-    }
-    prevRowsSignatureRef.current = rowsSignature;
-
-    const currentSearch = tableApi.search;
-    if (!persistRowSelectionAcrossPages || currentSearch !== lastSearchRef.current) {
-      clearSelection();
-    }
-    lastSearchRef.current = currentSearch;
-  }, [clearSelection, persistRowSelectionAcrossPages, rowsSignature, tableApi.search]);
-
-  useEffect(() => {
-    void measureStickyOffsets();
-
-    if (typeof ResizeObserver === 'undefined' || !tableElementRef.current) {
-      return;
-    }
-
-    const observer = new ResizeObserver((): void => {
-      void measureStickyOffsets();
-    });
-    observer.observe(tableElementRef.current);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [measureStickyOffsets]);
 
   useEffect(() => {
     return () => {
@@ -1014,45 +881,6 @@ function TableContent<T extends TableRow>(
     [autoVisit, tableApi, visibleColumns, visitWithQuery],
   );
 
-  const toggleRowSelection = useCallback(
-    (row: T): void => {
-      const key: TableRowKey | null = rowKey(row);
-
-      if (key === null) {
-        return;
-      }
-
-      setSelectedRows((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) {
-          next.delete(key);
-        } else {
-          next.add(key);
-        }
-        return next;
-      });
-    },
-    [rowKey],
-  );
-
-  const toggleAllVisibleRows = useCallback((): void => {
-    setSelectedRows((prev) => {
-      const next = new Set(prev);
-      if (allVisibleRowsSelected) {
-        selectableRows.forEach((row: T): void => {
-          const key = rowKey(row);
-          if (key !== null) next.delete(key);
-        });
-      } else {
-        selectableRows.forEach((row: T): void => {
-          const key = rowKey(row);
-          if (key !== null) next.add(key);
-        });
-      }
-      return next;
-    });
-  }, [allVisibleRowsSelected, rowKey, selectableRows]);
-
   const setSearch = useCallback((value: string): void => updateSearch(value), [updateSearch]);
   const setPerPage = useCallback((value: number): void => updatePerPage(value), [updatePerPage]);
 
@@ -1205,27 +1033,11 @@ function TableContent<T extends TableRow>(
     ],
   );
 
-  const toggleItem = useCallback(
-    (key: TableRowKey | '*'): void => {
-      if (key === '*') {
-        toggleAllVisibleRows();
-        return;
-      }
-
-      const row: T | undefined = rows.find((currentRow: T): boolean => rowKey(currentRow) === key);
-
-      if (row) {
-        toggleRowSelection(row);
-      }
-    },
-    [rowKey, rows, toggleAllVisibleRows, toggleRowSelection],
-  );
-
   const performAction = useCallback(
     (action: TableAction, keys?: TableRowKey[]): void => {
-      actionsApi.performAction(action, keys ?? selectedRowKeys, selectionMode);
+      actionsApi.performAction(action, keys ?? selectedRowKeys, 'page');
     },
-    [actionsApi, selectedRowKeys, selectionMode],
+    [actionsApi, selectedRowKeys],
   );
 
   const handleForwardedToggleRowSelection = useCallback(
@@ -1395,8 +1207,8 @@ function TableContent<T extends TableRow>(
 
   return (
     <QueryVisitContext.Provider value={visitWithQuery}>
-    <TableContextProvider table={tableDefinition}>
-      <CustomActionProvider handler={handleCustomAction}>
+      <TableContextProvider table={tableDefinition}>
+      <CustomActionProvider handler={handleCustomAction} onError={onActionError}>
         <FilterSlotsProvider slots={resolvedFilterSlots}>
           <CustomFilterComponentsProvider components={filterComponentsMap}>
             <div className="flex w-full min-w-0 gap-4">
@@ -1465,7 +1277,7 @@ function TableContent<T extends TableRow>(
                                   tableApi={tableApi}
                                   onToggle={toggleColumnVisibility}
                                   onPersistError={onPersistError}
-                                onReorder={handleReorder}
+                                  onReorder={handleReorder}
                                 />
                               ) : null}
 
@@ -1491,7 +1303,6 @@ function TableContent<T extends TableRow>(
                                     actions={bulkActions}
                                     table={tableDefinition}
                                     selectedKeys={selectedRowKeys}
-                                    selectionMode={selectionMode}
                                   />
                                 </div>
                               ) : null}
@@ -1812,7 +1623,7 @@ function TableContent<T extends TableRow>(
           </CustomFilterComponentsProvider>
         </FilterSlotsProvider>
       </CustomActionProvider>
-    </TableContextProvider>
+      </TableContextProvider>
     </QueryVisitContext.Provider>
   );
 }

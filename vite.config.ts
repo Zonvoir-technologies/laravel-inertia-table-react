@@ -20,7 +20,7 @@ export default defineConfig({
       formats: ['es', 'cjs']
     },
     rollupOptions: {
-      external: ['react', 'react-dom', 'react/jsx-runtime', '@inertiajs/react'],
+      external: ['react', 'react-dom', 'react/jsx-runtime', '@inertiajs/react', 'tailwind-merge'],
       output: {
         globals: {
           react: 'React',

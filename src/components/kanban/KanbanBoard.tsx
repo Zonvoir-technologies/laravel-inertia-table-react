@@ -1,3 +1,4 @@
+import { MAX_REORDER_CARDS } from '../../helpers/kanbanLimits';
 import {
   forwardRef,
   useCallback,
@@ -109,12 +110,13 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
     for (const key of [...url.searchParams.keys()]) {
       if (key.startsWith(`${columnsQueryBase}[`)) url.searchParams.delete(key);
     }
-    return url.searchParams.toString();
+    return url.pathname + '?' + url.searchParams.toString();
   })();
 
   const [loadingColumns, setLoadingColumns] = useState<Set<string>>(() => new Set());
   const [failedColumns, setFailedColumns] = useState<Set<string>>(() => new Set());
   const loadQueueRef = useRef<Array<{ column: string; page: number }>>([]);
+  const cancelActiveLoad = useRef<(() => void) | null>(null);
   const activeLoadRef = useRef<{ column: string; page: number } | null>(null);
   const columnsQueryBaseRef = useRef<string>(kanban.queryString?.columns ?? 'kanban[columns]');
   const onlyRef = useRef<string[] | undefined>(only);
@@ -138,6 +140,12 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
     activeLoadRef.current = null;
     setLoadingColumns(new Set());
     setFailedColumns(new Set());
+    return () => {
+      activeLoadRef.current = null;
+      loadQueueRef.current = [];
+      cancelActiveLoad.current?.();
+      cancelActiveLoad.current = null;
+    };
   }, [kanbanDatasetKey]);
 
   const loadNext = useCallback((): void => {
@@ -161,10 +169,14 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
       preserveScroll: true,
       preserveUrl: true,
       async: true,
+      onCancelToken: token => {
+        cancelActiveLoad.current = () => token.cancel();
+      },
       onCancel: () => {
         if (activeLoadRef.current !== request) return;
         loadQueueRef.current = [];
         activeLoadRef.current = null;
+        cancelActiveLoad.current = null;
         setLoadingColumns(new Set());
       },
       ...(onlyRef.current?.length ? { only: onlyRef.current } : {}),
@@ -174,6 +186,7 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
       onFinish: () => {
         if (activeLoadRef.current !== request) return;
         activeLoadRef.current = null;
+        cancelActiveLoad.current = null;
         setLoadingColumns((prev) => {
           if (!prev.has(request.column)) return prev;
           const next = new Set(prev);
@@ -293,7 +306,7 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
     }
 
     if (activeDragSourceColumn === column.key) {
-      return canReorderCards && activeDragCard.allowed?.reorder !== false;
+      return column.cards.length <= MAX_REORDER_CARDS && canReorderCards && activeDragCard.allowed?.reorder !== false;
     }
 
     return canMove && isValidDestination(activeDragCard, column.key);
@@ -463,7 +476,7 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
             <div key={column.key}>{renderColumn({ column })}</div>
           ) : (
             <KanbanColumn
-              key={column.key}
+              key={JSON.stringify([kanbanDatasetKey, column.key])}
               column={column}
               allColumns={columns}
               table={resolvedTable}

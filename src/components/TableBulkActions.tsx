@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { runServerAction, type ActionErrorPayload } from '../hooks/useActions';
 import type { CustomActionHandler } from '../hooks/useActions';
-import { dispatchCustomAction, useCustomActionHandler } from '../hooks/useTableContext';
+import { useActionErrorHandler, dispatchCustomAction, useCustomActionHandler } from '../hooks/useTableContext';
 import type { TableAction, TableMetaValue, TableDefinition, TableRow, TableRowKey } from '../types/table';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
@@ -33,9 +33,11 @@ export default function TableBulkActions({
   selectedKeys = [],
   selectionMode = 'page',
   onCustomAction,
-  onError,
+  onError: errorHandler,
   onExecuted,
 }: TableBulkActionsProps) {
+  const inheritedError = useActionErrorHandler();
+  const onError = errorHandler ?? inheritedError;
   const customActionHandler = useCustomActionHandler();
   const tableConfig = useTableConfiguration();
 
@@ -109,25 +111,23 @@ export default function TableBulkActions({
     if (!endpoint) return;
 
     runServerAction(endpoint, action, {
-        table: table.meta.table,
-        action: action.key,
-        keys,
-        selectionMode,
-        data: action.data ?? {},
+      table: table.meta.table,
+      action: action.key,
+      keys,
+      selectionMode,
+      data: action.data ?? {},
     }, setLoadingAction, onExecuted, onError);
   };
 
   const execute = (action: TableAction, event: MouseEvent): void => {
     event.stopPropagation();
 
-    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) {
-      return;
-    }
-
     if (isDisabled(action)) {
       event.preventDefault();
       return;
     }
+
+    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) return;
 
     event.preventDefault();
 

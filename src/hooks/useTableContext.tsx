@@ -1,3 +1,4 @@
+import { ColumnOrderContext, useColumnOrderController } from './useColumnReorder';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import {
   performCustomAction,
@@ -21,9 +22,10 @@ export function TableContextProvider<T extends TableRow>({
   table: TableDefinition<T>;
   children: ReactNode;
 }) {
+  const controller = useColumnOrderController(table as TableDefinition);
   return (
     <TableContext.Provider value={table as TableDefinition}>
-      {children}
+      <ColumnOrderContext.Provider value={controller}>{children}</ColumnOrderContext.Provider>
     </TableContext.Provider>
   );
 }
@@ -40,16 +42,21 @@ export type NestedCustomActionHandler = (
 
 const CustomActionContextInstance = createContext<NestedCustomActionHandler | null>(null);
 
+const ActionErrorContext = createContext<((payload: ActionErrorPayload) => void) | undefined>(undefined);
+export const useActionErrorHandler = () => useContext(ActionErrorContext);
+
 export function CustomActionProvider({
+  onError,
   handler,
   children,
 }: {
   handler: NestedCustomActionHandler;
+  onError?: (payload: ActionErrorPayload) => void;
   children: ReactNode;
 }) {
   return (
     <CustomActionContextInstance.Provider value={handler}>
-      {children}
+      <ActionErrorContext.Provider value={onError}>{children}</ActionErrorContext.Provider>
     </CustomActionContextInstance.Provider>
   );
 }

@@ -1,11 +1,11 @@
-import { useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import type { TableColumn, TableDefinition, TableResource, TableSorting } from '../types/table';
 import type { TableApi } from '../hooks/useTable';
 import TableCell from './TableCell';
 import TableHeaderDropdown from './TableHeaderDropdown';
 import CommonTooltip from './Common/CommonTooltip';
 import { useTableConfiguration } from '../config/tableConfig';
-import { useColumnPersistence } from '../hooks/useColumnPersistence';
+import { useColumnReorder } from '../hooks/useColumnReorder';
 
 type SortDirection = 'asc' | 'desc';
 
@@ -57,10 +57,7 @@ export default function TableHeader({
       ? reorderable
       : Boolean(table?.reorderable ?? (table?.meta?.reorderable as boolean | undefined));
 
-  const latestSave = useRef(0);
-  const { persistColumnOrder } = useColumnPersistence({
-    table,
-  });
+  const { reorder } = useColumnReorder({ table, tableApi, onReorder, onPersistError });
 
   const [draggedAttr, setDraggedAttr] = useState<string | null>(null);
   const [dropTargetAttr, setDropTargetAttr] = useState<string | null>(null);
@@ -190,23 +187,7 @@ export default function TableHeader({
     }
 
     const previousOrder = (allColumns && allColumns.length > 0 ? allColumns : columns).map((c) => c.attribute);
-    const applyOrder = (order: string[]): void => {
-      if (onReorder) {
-        onReorder(order);
-      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
-        tableApi.reorderColumns(order);
-      }
-    };
-
-    applyOrder(finalOrder);
-
-    const requestId = ++latestSave.current;
-    void persistColumnOrder(finalOrder).then((saved) => {
-      if (requestId === latestSave.current && !saved && table && (table.name || table.meta?.table)) {
-        applyOrder(previousOrder);
-        onPersistError?.(finalOrder);
-      }
-    });
+    void reorder(finalOrder, previousOrder);
     onDragEnd();
   };
 

@@ -91,7 +91,7 @@ export {
 } from './config/tableConfig';
 
 export type { TableApi, TableState as UseTableState } from './hooks/useTable';
-export type { CustomActionHandler, CustomActionContext, ActionExecutionPayload, ActionSelectionMode, UseActionsApi, UseActionsOptions } from './hooks/useActions';
+export type { CustomActionHandler, CustomActionContext, ActionErrorPayload, ActionExecutionPayload, ActionSelectionMode, UseActionsApi, UseActionsOptions } from './hooks/useActions';
 export type { CustomFilterSlotProps, CustomFilterRenderer, FilterSlotsMap, CustomFilterComponentMap } from './hooks/useTableContext';
 export type { VisitUrlOptions } from './helpers/visitUrl';
 export type {

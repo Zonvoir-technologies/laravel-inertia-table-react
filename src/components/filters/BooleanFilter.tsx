@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../../config/tableConfig';
 import CommonSelect, { type SelectOption, type SelectValue } from '../Common/CommonSelect';
 import { useFilterField } from './useFilterField';
 import type {
@@ -37,21 +38,22 @@ export default function BooleanFilter({
     onEnter,
   });
 
+  const { labels } = useTableConfiguration();
   const hasEquals = definition.comparators.some((item) => item.key === 'equals');
   const hasNotEquals = definition.comparators.some((item) => item.key === 'not_equals');
 
   const valueOptions: SelectOption[] = [];
   if (hasEquals || hasNotEquals) {
     valueOptions.push(
-      { value: 'true', label: 'Yes' },
-      { value: 'false', label: 'No' },
+      { value: 'true', label: labels.yes },
+      { value: 'false', label: labels.no },
     );
   }
   if (definition.nullable && hasEquals) {
-    valueOptions.push({ value: 'null', label: 'Is null' });
+    valueOptions.push({ value: 'null', label: labels.booleanNull });
   }
   if (definition.nullable && hasNotEquals) {
-    valueOptions.push({ value: 'not_null', label: 'Is not null' });
+    valueOptions.push({ value: 'not_null', label: labels.booleanNotNull });
   }
 
   const rawValue = modelValue?.value;
@@ -121,7 +123,7 @@ export default function BooleanFilter({
               className={clearButtonClass}
               onClick={() => onChange?.(null)}
             >
-              Clear
+              {labels.clear}
             </button>
           ) : null}
         </div>
@@ -132,8 +134,8 @@ export default function BooleanFilter({
           followTableTheme
           value={selectedChoice}
           options={valueOptions}
-          ariaLabel="Filter value"
-          placeholder="Select a value"
+          ariaLabel={labels.filterValue}
+          placeholder={labels.selectValue}
           compact={compact}
           onChange={changeValue}
         />

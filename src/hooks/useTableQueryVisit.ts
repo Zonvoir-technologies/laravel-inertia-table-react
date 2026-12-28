@@ -22,6 +22,7 @@ export function useTableQueryVisit<K extends string>({
   queryKeyAliases: (key: K) => string[];
 }) {
   const pendingUrlRef = useRef<string | null>(null);
+  const visitIdRef = useRef(0);
   const onlyKey = only?.join('\u001f') ?? '';
   const stableOnly = useMemo(
     () => (onlyKey ? onlyKey.split('\u001f') : undefined),
@@ -77,12 +78,13 @@ export function useTableQueryVisit<K extends string>({
       });
 
       const nextUrl = `${url.pathname}${url.search}`;
+      const visitId = ++visitIdRef.current;
       pendingUrlRef.current = nextUrl;
 
       visitUrl(nextUrl, {
         ...(stableOnly?.length ? { only: stableOnly } : {}),
         onFinish: (): void => {
-          if (pendingUrlRef.current === nextUrl) {
+          if (visitId === visitIdRef.current) {
             pendingUrlRef.current = null;
           }
           onFinishCallback?.();
@@ -104,22 +106,23 @@ export function useTableQueryVisit<K extends string>({
         return;
       }
       const pending = new URL(pendingUrlRef.current, window.location.origin);
-      const pagingKeys = ['page', 'cursor'].map(key => queryKey(key as K));
+      const pagingKeys = ['page', 'cursor'].flatMap(key => queryKeyAliases(key as K));
       for (const key of new Set([...pending.searchParams.keys(), ...new URLSearchParams(window.location.search).keys()])) {
         if (pagingKeys.includes(key)) continue;
         target.searchParams.delete(key);
         for (const value of pending.searchParams.getAll(key)) target.searchParams.append(key, value);
       }
       const nextUrl = target.pathname + target.search + target.hash;
+      const visitId = ++visitIdRef.current;
       pendingUrlRef.current = nextUrl;
       visitUrl(nextUrl, {
         ...(stableOnly?.length ? { only: stableOnly } : {}),
         onFinish: () => {
-          if (pendingUrlRef.current === nextUrl) pendingUrlRef.current = null;
+          if (visitId === visitIdRef.current) pendingUrlRef.current = null;
         },
       });
     },
-    [queryKey, stableOnly],
+    [queryKeyAliases, stableOnly],
   );
 
   return { visitWithQuery, visitDirect };

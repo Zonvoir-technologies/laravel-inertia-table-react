@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -18,8 +19,10 @@ import type {
   TableDefinition,
   TableEmptyState,
 } from '../../types/table';
-import { memo, useMemo, useLayoutEffect } from 'react';
+import { MAX_REORDER_CARDS } from '../../helpers/kanbanLimits';
 import KanbanCard, { type KanbanCardProps } from './KanbanCard';
+import KanbanEmptyState from './KanbanEmptyState';
+import CommonIcon from '../Common/CommonIcon';
 
 // The menu reads destination keys and labels. Event handlers always use the latest list order.
 const CardContent = memo(KanbanCard, (before, after) => {
@@ -36,10 +39,8 @@ const CardContent = memo(KanbanCard, (before, after) => {
 
 function ListCard(props: KanbanCardProps) {
   const latest = useRef(props);
-  useLayoutEffect(() => { latest.current = props; });
-  const handlers = useMemo<KanbanCardProps>(() => ({
-    card: props.card,
-    column: props.column,
+  useEffect(() => { latest.current = props; });
+  const handlers = {
     onDragStart: event => latest.current.onDragStart?.(event),
     onDragEnd: event => latest.current.onDragEnd?.(event),
     onDragOver: event => latest.current.onDragOver?.(event),
@@ -51,12 +52,10 @@ function ListCard(props: KanbanCardProps) {
     onColumnClick: payload => latest.current.onColumnClick?.(payload),
     onColumnUpdated: payload => latest.current.onColumnUpdated?.(payload),
     onEditError: message => latest.current.onEditError?.(message),
-  }), [props.card, props.column]);
+  } satisfies Partial<KanbanCardProps>;
   return <CardContent {...props} {...handlers} />;
 }
 
-import KanbanEmptyState from './KanbanEmptyState';
-import CommonIcon from '../Common/CommonIcon';
 
 export type KanbanCardSlotProps = {
   card: KanbanCardPayload;
@@ -153,11 +152,14 @@ export default function KanbanCardList({
   }, [isLoadingMore]);
 
   useEffect(() => {
+    if (isLoadMoreFailedRef.current && !isLoadMoreFailed) {
+      infiniteLoadRequestedRef.current = false;
+    }
     isLoadMoreFailedRef.current = isLoadMoreFailed;
   }, [isLoadMoreFailed]);
 
   const cards = column.cards || [];
-  const canReorder = reorderEnabled && cards.length <= 500;
+  const canReorder = reorderEnabled && cards.length <= MAX_REORDER_CARDS;
   const hasCards = cards.length > 0;
   const configuredEmptyState: TableEmptyState = emptyState || {};
   const currentPage = column.pagination?.page;
@@ -209,7 +211,7 @@ export default function KanbanCardList({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [currentPage, hasMore, isLoadingMore, paginationMode]);
+  }, [currentPage, hasMore, isLoadingMore, isLoadMoreFailed, paginationMode]);
 
   const canDragCard = (card: KanbanCardPayload): boolean => {
     if (inFlightCardIds.has(String(card.id))) {

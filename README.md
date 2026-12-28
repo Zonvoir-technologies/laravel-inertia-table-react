@@ -267,9 +267,19 @@ Default icon names (for example `heroicons:*`, `fontisto:*`, and `akar-icons:*`)
 
 - **Custom actions (`useActions` / `performAction`):** Sync handlers must invoke the supplied `onFinish()` callback to clear loading state. Handlers that return a Promise settle automatically: `onExecuted` fires only on fulfillment, and rejections invoke `onError` instead.
 - **Exports (`TableExports`):** Export download endpoints are checked against the current origin. Failed downloads display an alert and invoke `onError(message, exportAction)`.
-- **Inline edits (`EditableValue`):** Server validation errors are rendered next to the input with `role="alert"` and linked via `aria-describedby`. By default (`autoVisit: true`), edits submit through Inertia and rely on refreshed page props; `onUpdated` fires only when `autoVisit` is `false` (fetch mode).
+- **Inline edits (`EditableValue`):** Server validation errors are rendered next to the input with `role="alert"` and linked via `aria-describedby` where supported. By default (`autoVisit: true`), edits submit through Inertia and rely on refreshed page props; `onUpdated` fires only when `autoVisit` is `false` (fetch mode).
 
 ---
+
+### Validation, navigation and preferences
+
+- Inertia validation failures keep the editor or board mounted. A successful edit or move refreshes page props. Use `onEditError` and `onKanbanError` for application-level feedback.
+- `onActionError` receives rejected custom actions and server validation errors. Standalone action components and `useActions` accept `onError`. Cancellation clears loading without emitting a success event.
+- `onPersistError` reports a failed save or reset of the column order. The header and column chooser share a pending save. A failed reset leaves the current order visible.
+- `putState({ filters, sort, direction })`, pagination and built-in filters compose with pending query changes. Standalone `useTable` follows incoming search resets. The table protects typed search text through a pending visit.
+- Column URLs list hidden attributes. The adapter keeps local visibility overrides across unrelated server updates. Restoring a column hidden by default from a shared URL requires explicit visibility support in the backend.
+- Kanban loads run asynchronously, one column request at a time. Failed loads offer manual retry. When a column exceeds 500 loaded cards, the adapter disables same-column ordering because the endpoint requires a complete list of IDs. Moving a card to another allowed column remains available.
+- Table selection applies to the current page. Row links respect their target and modified clicks. Disabled, confirmed and non-GET actions have no native navigation URL.
 
 ## Advanced Usage
 

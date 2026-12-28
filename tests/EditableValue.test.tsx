@@ -511,4 +511,18 @@ describe('EditableValue', () => {
       expect(customMenu?.style.width).toBe('175px');
     });
   });
+
+  it('shows boolean validation failures beside the trigger', async () => {
+    vi.mocked(router.visit).mockImplementation((_url, options) => {
+      options?.onError?.({ value: 'Access denied' });
+    });
+    const { container, findByRole } = render(
+      <EditableValue column={column({ type: 'boolean', enabled: true, persisted: true, endpoint: '/change' })}
+        tableClass="Tasks" row={{ id: 1, status: false }}>
+        No
+      </EditableValue>,
+    );
+    fireEvent.click(container.querySelector('button')!);
+    expect(await findByRole('alert')).toHaveTextContent('Access denied');
+  });
 });

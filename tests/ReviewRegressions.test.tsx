@@ -19,6 +19,8 @@ import { TableContextProvider } from '../src/hooks/useTableContext';
 import { useKanban } from '../src/hooks/useKanban';
 import { useTable } from '../src/hooks/useTable';
 import { useActions } from '../src/hooks/useActions';
+import { useColumnReorder } from '../src/hooks/useColumnReorder';
+import TableActions from '../src/components/TableActions';
 import { useColumnPersistence } from '../src/hooks/useColumnPersistence';
 import { configureTable, resetTableConfiguration } from '../src/config/tableConfig';
 import type { KanbanPayload, TableColumn, TableResource } from '../src/types/table';
@@ -118,6 +120,7 @@ describe('Code review regression fixes', () => {
     // Only one active visit at a time; the second is queued.
     expect(visits).toHaveLength(1);
     expect(visits[0].url).toContain('todo');
+    expect(router.visit).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ async: true }));
 
     // Fail the first load: should show retry button and proceed to the queued column without looping.
     act(() => {
@@ -285,11 +288,17 @@ describe('Code review regression fixes', () => {
         )}
       >
         <div role="menuitem">Item</div>
+        <button role="menuitem" type="button">More</button>
       </CommonDropdown>,
     );
     const ddTrigger = screen.getByTestId('dd-trigger');
     ddTrigger.focus();
     fireEvent.click(ddTrigger);
+    expect(screen.getByText('Item')).toHaveFocus();
+    fireEvent.keyDown(screen.getByText('Item'), { key: 'ArrowDown' });
+    expect(screen.getByText('More')).toHaveFocus();
+    fireEvent.keyDown(screen.getByText('More'), { key: 'Home' });
+    expect(screen.getByText('Item')).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.activeElement).toBe(ddTrigger);
 
@@ -528,5 +537,190 @@ describe('Code review regression fixes', () => {
     expect(screen.getByLabelText('Custom filter input')).toHaveValue('hello');
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('preserves the exact digits and scale of decimal casts', () => {
+    const column = makeTableColumn({ attribute: 'amount', type: 'numeric', meta: {} });
+    render(<NumberColumn column={column} row={{ id: 1, amount: '12345678901234567.8900' }} />);
+    expect(screen.getByText('12345678901234567.8900')).toBeInTheDocument();
+  });
+
+  it('keeps locally shown columns across unrelated visibility changes', () => {
+    const columns = [
+      makeTableColumn({ attribute: 'notes', visible: false }),
+      makeTableColumn({ attribute: 'email' }),
+    ];
+    const { result, rerender } = renderHook(({ email }) => useTable(makeTableDefinition({
+      columns, state: { columns: { notes: false, email } },
+    })), { initialProps: { email: true } });
+    act(() => result.current.setColumnVisibility('notes', true));
+    rerender({ email: false });
+    expect(result.current.isColumnVisible('notes')).toBe(true);
+    expect(result.current.isColumnVisible('email')).toBe(false);
+  });
+
+  it('accepts a server search reset in a standalone hook', () => {
+    const { result, rerender } = renderHook(({ search }) => useTable(makeTableDefinition({ search })), {
+      initialProps: { search: 'old' },
+    });
+    act(() => result.current.setSearch('ada'));
+    rerender({ search: '' });
+    expect(result.current.search).toBe('');
+  });
+
+  it('rejects oversize reorders before posting', async () => {
+    const kanban = makeKanban();
+    const ids = Array.from({ length: 501 }, (_, id) => id);
+    kanban.columns[0].cards = ids.map(id => ({ id, title: String(id), group: 'todo' }));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { result } = renderHook(() => useKanban(kanban));
+    expect(await result.current.reorderCards('todo', ids.reverse())).toMatchObject({
+      success: false, error: expect.stringContaining('500'),
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('reconciles refreshed cards across older pages by ID', () => {
+    const board = makeKanban();
+    const { result, rerender } = renderHook(({ source }) => useKanban(source), { initialProps: { source: board } });
+    const advanced = makeKanban();
+    advanced.columns[0].pagination = { page: 2, lastPage: 2, perPage: 2, hasMore: false };
+    advanced.columns[0].cards = [{ id: 10, title: 'Retained', group: 'todo' }];
+    rerender({ source: advanced });
+    const refresh = makeKanban();
+    refresh.columns[0].cards = [{ id: 2, title: 'Updated', group: 'todo' }];
+    refresh.columns[1].cards.push({ id: 1, title: 'Moved', group: 'doing' });
+    rerender({ source: refresh });
+    expect(result.current.findColumn('todo')?.cards.map(card => card.title)).toEqual(['Updated', 'Retained']);
+    expect(result.current.findCard(1)?.column.key).toBe('doing');
+  });
+
+  it('settles promise actions and exposes handler failures through Table', async () => {
+    const ref = createRef<TableRef>();
+    const failure = new Error('Access denied');
+    const onActionError = vi.fn();
+    const action = { key: 'check', label: 'Check', type: 'custom' };
+    render(<Table ref={ref} table={makeTableDefinition()} onActionError={onActionError}
+      onCustomAction={async () => { throw failure; }} />);
+    await act(async () => ref.current?.performAction(action));
+    expect(onActionError).toHaveBeenCalledWith({ action, error: failure });
+    expect(ref.current?.actionsApi.isPerformingAction).toBe(false);
+  });
+
+  it('does not signal successful execution on a validation failure', () => {
+    const onExecuted = vi.fn();
+    const onError = vi.fn();
+    const table = makeTableDefinition();
+    const { result } = renderHook(() => useActions(table, { onExecuted, onError }));
+    const action = { key: 'archive', label: 'Archive', type: 'action', endpoint: '/archive' };
+    act(() => result.current.performAction(action, [1]));
+    const callbacks = vi.mocked(router.visit).mock.calls[0][1] as {
+      onError: (errors: Record<string, string>) => void;
+      onFinish: () => void;
+    };
+    act(() => {
+      callbacks.onError({ value: 'Denied' });
+      callbacks.onFinish();
+    });
+    expect(onExecuted).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith({ action, error: { value: 'Denied' } });
+    expect(result.current.isPerformingAction).toBe(false);
+  });
+
+  it('updates filters and sort in the same state visit', () => {
+    const ref = createRef<TableRef>();
+    render(<Table ref={ref} table={makeTableDefinition()} />);
+    act(() => ref.current?.putState({ filters: { status: 'open' }, sort: 'name' }));
+    const params = new URL(String(vi.mocked(router.visit).mock.calls[0][0]), window.location.origin).searchParams;
+    expect(params.get('table[sort]')).toBe('name');
+    expect(params.get('table[filters]')).toBe('{"status":"open"}');
+  });
+
+  it('reports rejected row promises and releases the nested button', async () => {
+    const onActionError = vi.fn();
+    const error = new Error('Rejected');
+    const action = { key: 'check', label: 'Check', type: 'custom' };
+    const { container } = render(<Table
+      table={{ columns: [{ attribute: 'actions', label: 'Actions', type: 'action' }],
+        rows: [{ id: 1, _actions: [action] }] }}
+      onActionError={onActionError}
+      onCustomAction={async () => { throw error; }}
+    />);
+    const button = container.querySelector<HTMLButtonElement>('tbody td[data-column="actions"] button')!;
+    fireEvent.click(button);
+    await waitFor(() => expect(onActionError).toHaveBeenCalledWith({ action, error }));
+    expect(button).toBeEnabled();
+  });
+
+  it('uses the configured target and modified row clicks open a new tab', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<Table table={{
+      columns: [{ attribute: 'name', label: 'Name' }],
+      rows: [{ id: 1, name: 'Target', _url: { url: '/one', target: 'details' } },
+        { id: 2, name: 'Modified', _url: { url: '/two' } }],
+    }} />);
+    fireEvent.click(screen.getByText('Target').closest('tr')!);
+    fireEvent.click(screen.getByText('Modified').closest('tr')!, { ctrlKey: true });
+    expect(open).toHaveBeenCalledWith('/one', 'details', 'noopener,noreferrer');
+    expect(open).toHaveBeenCalledWith('/two', '_blank', 'noopener,noreferrer');
+  });
+
+  it('keeps the newer order when a pending save is replaced and reports a rejected reset', async () => {
+    const table = makeTableDefinition({ name: 'tasks' });
+    const onReorder = vi.fn();
+    const onPersistError = vi.fn();
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 422 }));
+    const { result } = renderHook(() => useColumnReorder({ table, onReorder, onPersistError }), {
+      wrapper: ({ children }) => <TableContextProvider table={table}>{children}</TableContextProvider>,
+    });
+    await act(async () => {
+      const first = result.current.reorder(['b', 'a', 'c'], ['a', 'b', 'c']);
+      const second = result.current.reorder(['c', 'b', 'a'], ['b', 'a', 'c']);
+      await Promise.all([first, second]);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledTimes(2);
+    expect(onPersistError).not.toHaveBeenCalled();
+    await act(async () => result.current.reset(['a', 'b', 'c'], ['c', 'b', 'a']));
+    expect(onPersistError).toHaveBeenCalledWith(['c', 'b', 'a']);
+    fetchMock.mockRestore();
+    expect(onReorder).toHaveBeenCalledTimes(2);
+  });
+
+  it('prevents native navigation for gated actions, including modified clicks', () => {
+    const { container } = render(<TableActions actions={[
+      { key: 'disabled', label: 'Disabled', type: 'link', disabled: true, url: { url: '/disabled' } },
+      { key: 'confirm', label: 'Confirm', type: 'link', confirm: true, url: { url: '/confirm' } },
+      { key: 'send', label: 'Send', type: 'link', url: { url: '/send', method: 'post' } },
+      { key: 'read', label: 'Read', type: 'link', url: { url: '/read' } },
+    ]} />);
+    const links = container.querySelectorAll('a');
+    expect(links).toHaveLength(4);
+    for (const link of Array.from(links).slice(0, 3)) expect(link).not.toHaveAttribute('href');
+    expect(links[3]).toHaveAttribute('href', '/read');
+    fireEvent.click(links[0], { ctrlKey: true });
+    expect(fireEvent.click(links[1], { ctrlKey: true })).toBe(false);
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('rejects a login page returned with a successful download status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<html>Login</html>', { headers: { 'Content-Type': 'text/html; charset=UTF-8' } }),
+    );
+    const onError = vi.fn();
+    const onExecuted = vi.fn();
+    render(
+      <TableContextProvider table={makeTableDefinition({ meta: { exportEndpoint: '/exports' } })}>
+        <TableExports exports={[{ key: 'csv', label: 'CSV', asDownload: true }]}
+          onError={onError} onExecuted={onExecuted} />
+      </TableContextProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /CSV/ }));
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(onExecuted).not.toHaveBeenCalled();
   });
 });

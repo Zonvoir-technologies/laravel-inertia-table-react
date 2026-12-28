@@ -85,9 +85,9 @@ function buildStateFromTable<T extends TableRow>(
   }));
   const stateColumns = tableDefinition.state.columns;
   const tableVisibility: Record<string, boolean> =
-    stateColumns && typeof stateColumns === 'object' && !Array.isArray(stateColumns)
-      ? (stateColumns as Record<string, boolean>)
-      : {};
+    Array.isArray(stateColumns)
+      ? Object.fromEntries(stateColumns.map(key => [key, false]))
+      : stateColumns ?? {};
 
   const stickyColumns: string[] | null = Array.isArray(tableDefinition.state.sticky)
     ? tableDefinition.state.sticky
@@ -131,16 +131,18 @@ function buildStateFromTable<T extends TableRow>(
  *
  * Copies the server payload into local state and exposes stable mutators.
  * URL synchronization is handled by `<Table />` rather than this hook.
- * Pending local search updates are preserved while earlier server responses arrive.
+ * Table opts into pending search protection. Standalone hooks follow server resets by default.
  */
 export function useTable<T extends TableRow = TableRow>(
-  table: TableDefinition<T>, protectSearch?: boolean
+  table: TableDefinition<T>,
+  protectSearch?: boolean
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
   table: TableResource<T>
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
-  table: TableResource<T> | TableDefinition<T>, protectSearch = false
+  table: TableResource<T> | TableDefinition<T>,
+  protectSearch = false
 ): TableApi<T> {
   const columnVisibilityOverridesRef = useRef<Record<string, boolean>>({});
   const loadingRef = useRef<boolean>(false);

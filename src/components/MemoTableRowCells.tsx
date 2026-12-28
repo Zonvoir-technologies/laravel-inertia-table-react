@@ -9,8 +9,8 @@ import CommonCheckbox from './Common/CommonCheckbox';
 const hasEditor = (row: TableRow, column: TableColumn): boolean =>
   Boolean(column.editor || row._column_editing?.[columnKey(column)]);
 
-export type MemoTableRowCellsProps = {
-  row: TableRow;
+export type MemoTableRowCellsProps<T extends TableRow = TableRow> = {
+  row: T;
   rowIndex: number;
   visibleColumns: TableColumn[];
   selectable: boolean;
@@ -24,15 +24,15 @@ export type MemoTableRowCellsProps = {
   stickyOffsets: Record<string, number>;
   stickySides: Record<string, 'left' | 'right'>;
   tableClass: string | null;
-  tableName: string;
-  resolvedCellRenderers: Record<string, ((props: { column: TableColumn; row: TableRow; rowIndex: number; value: TableCellValue }) => ReactNode) | undefined>;
+  tableName?: string;
+  resolvedCellRenderers: Record<string, ((props: { column: TableColumn; row: T; rowIndex: number; value: TableCellValue }) => ReactNode) | undefined>;
   onCellClick: (payload: CellClickPayload<TableRow>) => void;
-  onToggleRowSelection: (row: TableRow) => void;
-  onCellUpdated?: (payload: { row: TableRow; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }) => void;
+  onToggleRowSelection?: (row: T) => void;
+  onCellUpdated?: (payload: { row: T; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }) => void;
   onEditError?: (message: string) => void;
 };
 
-const MemoTableRowCells = memo(function MemoTableRowCells({
+export function TableRowCells<T extends TableRow>({
   row,
   rowIndex,
   visibleColumns,
@@ -53,7 +53,7 @@ const MemoTableRowCells = memo(function MemoTableRowCells({
   onToggleRowSelection,
   onCellUpdated,
   onEditError,
-}: MemoTableRowCellsProps) {
+}: MemoTableRowCellsProps<T>) {
   return (
     <>
       {selectable ? (
@@ -68,7 +68,7 @@ const MemoTableRowCells = memo(function MemoTableRowCells({
             disabled={isSelectionDisabled}
             ariaLabel={selectRowLabel}
             onClick={(e) => e.stopPropagation()}
-            onChange={() => onToggleRowSelection(row)}
+            onChange={() => onToggleRowSelection?.(row)}
           />
         </td>
       ) : null}
@@ -133,6 +133,6 @@ const MemoTableRowCells = memo(function MemoTableRowCells({
       })}
     </>
   );
-});
+}
 
-export default MemoTableRowCells;
+export default memo(TableRowCells<TableRow>);

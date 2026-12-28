@@ -187,7 +187,10 @@ export default function TableExports({
         headers: { ...xsrfHeaders(), 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, */*' },
       });
 
-      if (response.headers?.get('content-type')?.toLowerCase().includes('text/html')) {
+      const mediaType = response.headers?.get('content-type')?.split(';')[0].trim().toLowerCase();
+      const attachment = response.headers?.get('content-disposition')?.toLowerCase().includes('attachment');
+      if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml' ||
+          (!attachment && (mediaType === 'application/json' || mediaType?.endsWith('+json')))) {
         throw new Error('The export could not be downloaded.');
       }
       if (!response.ok) {
@@ -235,13 +238,13 @@ export default function TableExports({
     setLoadingExport(exportAction.key);
     router.visit(endpoint, {
       method: 'post',
-      data: exportPayload(table, exportAction) as unknown as Parameters<typeof router.visit>[1] extends { data?: infer D } ? D : never,
+      data: exportPayload(table, exportAction) as NonNullable<Parameters<typeof router.visit>[1]>['data'],
       preserveScroll: true,
       preserveState: shouldShowProcessingAlert(exportAction),
       onSuccess: (page): void => {
         onExecuted?.({ export: exportAction });
         if (shouldShowProcessingAlert(exportAction)) {
-          showExportAlert(exportAlertPayloadFromPage(page as unknown as ExportPage));
+          showExportAlert(exportAlertPayloadFromPage(page));
         }
       },
       onError: (errors) => {
