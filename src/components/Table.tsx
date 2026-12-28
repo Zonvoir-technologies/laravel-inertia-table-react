@@ -558,8 +558,8 @@ function TableContent<T extends TableRow>(
       onFinish: () => void,
       context?: CustomActionContext,
       hasChildListener = false,
-    ): void => {
-      onCustomAction?.(action, keys, onFinish, context);
+    ): void | PromiseLike<void> => {
+      if (onCustomAction) return onCustomAction(action, keys, onFinish, context);
       if (!hasChildListener && !onCustomAction) {
         onFinish();
       }
@@ -567,7 +567,7 @@ function TableContent<T extends TableRow>(
     [onCustomAction],
   );
 
-  const tableApi = useTable<T>(tableDefinition);
+  const tableApi = useTable<T>(tableDefinition, true);
   const tableElementRef = useRef<HTMLTableElement | null>(null);
   const [stickyOffsets, setStickyOffsets] = useState<Record<string, number>>({});
   const [stickySides, setStickySides] = useState<Record<string, 'left' | 'right'>>({});

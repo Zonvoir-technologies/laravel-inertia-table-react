@@ -134,13 +134,13 @@ function buildStateFromTable<T extends TableRow>(
  * Pending local search updates are preserved while earlier server responses arrive.
  */
 export function useTable<T extends TableRow = TableRow>(
-  table: TableDefinition<T>
+  table: TableDefinition<T>, protectSearch?: boolean
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
   table: TableResource<T>
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
-  table: TableResource<T> | TableDefinition<T>
+  table: TableResource<T> | TableDefinition<T>, protectSearch = false
 ): TableApi<T> {
   const columnVisibilityOverridesRef = useRef<Record<string, boolean>>({});
   const loadingRef = useRef<boolean>(false);
@@ -165,8 +165,14 @@ export function useTable<T extends TableRow = TableRow>(
       prevTableRef.current = table;
       const incomingStateColumns = isTableDefinition(table) ? table.state.columns : undefined;
       if (!deepEqual(prevStateColumnsRef.current as DeepEqualValue, incomingStateColumns as DeepEqualValue)) {
+        const visibility = (columns: typeof incomingStateColumns, key: string) =>
+          Array.isArray(columns) ? !columns.includes(key) : columns?.[key];
+        for (const key of Object.keys(columnVisibilityOverridesRef.current)) {
+          if (visibility(prevStateColumnsRef.current, key) !== visibility(incomingStateColumns, key)) {
+            delete columnVisibilityOverridesRef.current[key];
+          }
+        }
         prevStateColumnsRef.current = incomingStateColumns;
-        columnVisibilityOverridesRef.current = {};
       }
       const nextState = buildStateFromTable(table, columnVisibilityOverridesRef.current, loadingRef.current);
       if (pendingSearchRef.current !== null) {
@@ -198,7 +204,7 @@ export function useTable<T extends TableRow = TableRow>(
   }, []);
 
   const setSearch = useCallback((value: string): void => {
-    pendingSearchRef.current = value;
+    pendingSearchRef.current = protectSearch ? value : null;
     setState((prev) => {
       const next = { ...prev, search: value };
       stateRef.current = next;
