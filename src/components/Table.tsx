@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -33,7 +34,9 @@ import {
 import { normalizeTable } from '../helpers/normalizeTable';
 import { visitUrl } from '../helpers/visitUrl';
 import { safeNavigationUrl } from '../helpers/safeUrl';
+import { columnKey, isTableDefinition } from '../helpers/tableHelpers';
 import { useScreenSize, type ScreenBreakpoint } from '../hooks/useScreenSize';
+import { useTableQueryVisit, type QueryValue } from '../hooks/useTableQueryVisit';
 import type { ActiveFilterState } from '../hooks/useTableFilters';
 import type {
   CardColumnUpdatedPayload,
@@ -91,7 +94,6 @@ import type { KanbanCardSlotProps } from './kanban/KanbanCardList';
 
 export type SelectionMode = 'page' | 'all';
 type QueryStateKey = 'columns' | 'cursor' | 'direction' | 'page' | 'perPage' | 'search' | 'sort' | 'sticky' | 'view';
-type QueryValue = string | number | string[] | null;
 type SortPayload = { column: TableColumn; direction: 'asc' | 'desc' };
 
 export type TableSlots<T extends TableRow = TableRow> = {
@@ -207,6 +209,8 @@ export type TableProps<T extends TableRow = TableRow> = {
   showColumnToggle?: boolean;
   selectable?: boolean;
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to table, filter, and Kanban visits. */
+  only?: string[];
   searchDebounce?: number;
   config?: TableConfiguration;
   reorderable?: boolean;
@@ -291,15 +295,20 @@ export type TableRef<T extends TableRow = TableRow> = {
   allItemsAreSelected: boolean;
   isNavigating: boolean;
   isPerformingAction: boolean;
+  /** Updates local search immediately and submits a debounced Inertia visit when `autoVisit` is true. */
   setSearch: (value: string) => void;
+  /** Updates page size and resets pagination to page 1. */
   setPerPage: (value: number) => void;
+  /** Updates sort column and direction and resets pagination to page 1. */
   setSort: (column: TableColumn | string | null, direction?: 'asc' | 'desc' | null) => void;
+  /** Toggles visibility of a toggleable column and syncs the URL query when `autoVisit` is true. */
   toggleColumn: (column: TableColumn | string) => void;
   toggleColumnVisibility: (attribute: string) => void;
   setColumnSticky: (column: TableColumn | string, sticky: boolean) => Promise<void>;
   makeSticky: (column: TableColumn | string) => Promise<void>;
   removeSticky: (column: TableColumn | string) => Promise<void>;
   reorderColumns: (order: string[]) => void;
+  /** Applies multiple state changes in a single combined query visit when `autoVisit` is true. */
   putState: (nextState: Partial<TableDefinition<T>['state']>) => void;
   toggleItem: (key: TableRowKey | '*') => void;
   clearSelection: () => void;
@@ -307,18 +316,6 @@ export type TableRef<T extends TableRow = TableRow> = {
 };
 
 export type { CellClickPayload };
-
-const isTableDefinition = <T extends TableRow>(
-  table: TableResource<T> | TableDefinition<T> | undefined,
-): table is TableDefinition<T> => {
-  return (
-    Boolean(table) &&
-    Array.isArray((table as TableDefinition<T>).rows) &&
-    Array.isArray((table as TableDefinition<T>).columns) &&
-    typeof (table as TableDefinition<T>).pagination === 'object' &&
-    typeof (table as TableDefinition<T>).sorting === 'object'
-  );
-};
 
 const isStickyColumn = (column: TableColumn): boolean =>
   Boolean(column.sticky ?? column.meta.defaultToSticky);
@@ -345,11 +342,134 @@ const normalizeUrl = (value: TableUrlValue | undefined): TableUrl | null => {
 const currentUrl = (): string =>
   typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
 
-const columnAttribute = (column: TableColumn | string): string =>
-  typeof column === 'string' ? column : column.attribute || column.key || column.name || '';
-
 const hasEditor = (row: TableRow, column: TableColumn): boolean =>
-  Boolean(column.editor || row._column_editing?.[columnAttribute(column)]);
+  Boolean(column.editor || row._column_editing?.[columnKey(column)]);
+
+type MemoTableRowCellsProps = {
+  row: TableRow;
+  rowIndex: number;
+  visibleColumns: TableColumn[];
+  selectable: boolean;
+  isSelected: boolean;
+  isSelectionDisabled: boolean;
+  selectionCellClass: string;
+  selectRowLabel: string;
+  rowNumberStart: number;
+  autoVisit: boolean;
+  hasCellClickListener: boolean;
+  stickyOffsets: Record<string, number>;
+  stickySides: Record<string, 'left' | 'right'>;
+  tableClass: string | null;
+  tableName: string;
+  resolvedCellRenderers: Record<string, ((props: { column: TableColumn; row: TableRow; rowIndex: number; value: TableCellValue }) => ReactNode) | undefined>;
+  onCellClick: (payload: CellClickPayload<TableRow>) => void;
+  onToggleRowSelection: (row: TableRow) => void;
+  onCellUpdated?: (payload: { row: TableRow; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }) => void;
+  onEditError?: (message: string) => void;
+};
+
+const MemoTableRowCells = memo(function MemoTableRowCells({
+  row,
+  rowIndex,
+  visibleColumns,
+  selectable,
+  isSelected,
+  isSelectionDisabled,
+  selectionCellClass,
+  selectRowLabel,
+  rowNumberStart,
+  autoVisit,
+  hasCellClickListener,
+  stickyOffsets,
+  stickySides,
+  tableClass,
+  tableName,
+  resolvedCellRenderers,
+  onCellClick,
+  onToggleRowSelection,
+  onCellUpdated,
+  onEditError,
+}: MemoTableRowCellsProps) {
+  return (
+    <>
+      {selectable ? (
+        <td
+          className={[
+            selectionCellClass,
+            isSelected ? 'shadow-[inset_4px_0_0_0_rgb(209_213_219)]' : '',
+          ].filter(Boolean).join(' ')}
+        >
+          <CommonCheckbox
+            checked={isSelected}
+            disabled={isSelectionDisabled}
+            ariaLabel={selectRowLabel}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => onToggleRowSelection(row)}
+          />
+        </td>
+      ) : null}
+      {visibleColumns.map((column) => {
+        const value = (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnKey(column)]) as TableCellValue;
+        const cellRenderer =
+          resolvedCellRenderers[column.attribute] ??
+          resolvedCellRenderers[`cell(${column.attribute})`];
+        return (
+          <TableCell
+            key={column.attribute}
+            column={column}
+            row={row}
+            value={value}
+            clickable
+            autoVisit={autoVisit}
+            hasClickListener={hasCellClickListener}
+            stickyOffset={stickyOffsets[column.attribute]}
+            stickySide={stickySides[column.attribute]}
+            onClick={onCellClick}
+          >
+            {cellRenderer ? (
+              cellRenderer({ column, row, rowIndex, value })
+            ) : hasEditor(row, column) ? (
+              <EditableValue
+                column={column}
+                row={row}
+                tableClass={tableClass}
+                tableName={tableName}
+                autoVisit={autoVisit}
+                onInteraction={(event: MouseEvent | ReactKeyboardEvent) =>
+                  onCellClick({
+                    name: row._column_editing?.[columnKey(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
+                    row,
+                    column,
+                    value,
+                    event: event as MouseEvent,
+                  })
+                }
+                onUpdated={(payload) => onCellUpdated?.({ row, column, ...payload })}
+                onError={(message) => onEditError?.(message)}
+              >
+                {({ row: editedRow }) => (
+                  <CellValue
+                    column={column}
+                    row={editedRow}
+                    rowIndex={rowIndex}
+                    rowNumberStart={rowNumberStart}
+                  />
+                )}
+              </EditableValue>
+            ) : (
+              <CellValue
+                column={column}
+                row={row}
+                rowIndex={rowIndex}
+                rowNumberStart={rowNumberStart}
+              />
+            )}
+          </TableCell>
+        );
+      })}
+    </>
+  );
+});
 
 function TableContent<T extends TableRow>(
   props: TableProps<T>,
@@ -361,6 +481,7 @@ function TableContent<T extends TableRow>(
     showColumnToggle = true,
     selectable: selectableProp = true,
     autoVisit = true,
+    only,
     searchDebounce = 300,
     reorderable,
     filterBreakpoint,
@@ -451,6 +572,7 @@ function TableContent<T extends TableRow>(
   const [stickyOffsets, setStickyOffsets] = useState<Record<string, number>>({});
   const [stickySides, setStickySides] = useState<Record<string, 'left' | 'right'>>({});
   const [selectedRows, setSelectedRows] = useState<Set<TableRowKey>>(() => new Set<TableRowKey>());
+  /** Currently tracks page-level selection; reserved for future select-all-pages support. */
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('page');
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
@@ -755,14 +877,6 @@ function TableContent<T extends TableRow>(
     [handleCellClick],
   );
 
-  const retryTable = useCallback((): void => {
-    onRetry?.();
-
-    if (autoVisit) {
-      visitUrl(currentUrl());
-    }
-  }, [autoVisit, onRetry]);
-
   const queryKey = useCallback(
     (key: QueryStateKey): string => {
       if (key === 'view') {
@@ -804,51 +918,19 @@ function TableContent<T extends TableRow>(
     [queryKey, tableDefinition.kanban, tableDefinition.name],
   );
 
-  const visitWithQuery = useCallback(
-    (updates: Record<string, QueryValue>): void => {
-      const url: URL = new URL(
-        currentUrl(),
-        typeof window === 'undefined' ? 'http://localhost' : window.location.origin,
-      );
+  const { visitWithQuery, visitDirect } = useTableQueryVisit<QueryStateKey>({
+    only,
+    queryKey,
+    queryKeyAliases,
+  });
 
-      Object.entries(updates).forEach(([key, value]: [string, QueryValue]): void => {
-        const stateKey: QueryStateKey = key as QueryStateKey;
-        const normalizedKey: string = queryKey(stateKey);
+  const retryTable = useCallback((): void => {
+    onRetry?.();
 
-        queryKeyAliases(stateKey).forEach((alias: string): void => {
-          url.searchParams.delete(alias);
-
-          [...url.searchParams.keys()]
-            .filter((currentKey: string): boolean => currentKey.startsWith(`${alias}[`))
-            .forEach((currentKey: string): void => url.searchParams.delete(currentKey));
-        });
-
-        if (value === null || value === '') {
-          return;
-        }
-
-        if (Array.isArray(value) && value.length === 0) {
-          if (stateKey === 'sticky') {
-            url.searchParams.set(normalizedKey, '');
-          }
-
-          return;
-        }
-
-        if (Array.isArray(value)) {
-          value.forEach((item: string, index: number): void =>
-            url.searchParams.append(`${normalizedKey}[${index}]`, item),
-          );
-          return;
-        }
-
-        url.searchParams.set(normalizedKey, String(value));
-      });
-
-      visitUrl(`${url.pathname}${url.search}`);
-    },
-    [queryKey, queryKeyAliases],
-  );
+    if (autoVisit) {
+      visitDirect(currentUrl());
+    }
+  }, [autoVisit, onRetry, visitDirect]);
 
   const switchView = useCallback(
     (view: string): void => {
@@ -877,7 +959,10 @@ function TableContent<T extends TableRow>(
       }
 
       searchTimeoutRef.current = setTimeout((): void => {
-        visitWithQuery({ search: value, page: null, cursor: null });
+        visitWithQuery(
+          { search: value, page: null, cursor: null },
+          () => tableApi.clearPendingSearch(value),
+        );
       }, searchDebounce);
     },
     [autoVisit, clearSelection, onSearchChange, searchDebounce, tableApi, visitWithQuery],
@@ -949,10 +1034,10 @@ function TableContent<T extends TableRow>(
       onPageClick?.(url);
 
       if (autoVisit && url) {
-        visitUrl(url);
+        visitDirect(url);
       }
     },
-    [autoVisit, onPageClick],
+    [autoVisit, onPageClick, visitDirect],
   );
 
   const hiddenColumnAttributes = useCallback(
@@ -1099,7 +1184,7 @@ function TableContent<T extends TableRow>(
 
   const setSort = useCallback(
     (column: TableColumn | string | null, direction: 'asc' | 'desc' | null = 'asc'): void => {
-      const attribute: string | null = column === null ? null : columnAttribute(column);
+      const attribute: string | null = column === null ? null : columnKey(column);
       tableApi.setSort(attribute, direction);
 
       if (!autoVisit) {
@@ -1118,14 +1203,14 @@ function TableContent<T extends TableRow>(
 
   const toggleColumn = useCallback(
     (column: TableColumn | string): void => {
-      toggleColumnVisibility(columnAttribute(column));
+      toggleColumnVisibility(columnKey(column));
     },
     [toggleColumnVisibility],
   );
 
   const setColumnSticky = useCallback(
     async (column: TableColumn | string, sticky: boolean): Promise<void> => {
-      const attr = columnAttribute(column);
+      const attr = columnKey(column);
       tableApi.setColumnSticky(attr, sticky);
       await measureStickyOffsets();
 
@@ -1153,27 +1238,63 @@ function TableContent<T extends TableRow>(
 
   const putState = useCallback(
     (nextState: Partial<TableDefinition<T>['state']>): void => {
+      const queryUpdates: Record<string, QueryValue> = {};
+      let submittedSearch: string | undefined;
+
       if (typeof nextState.search === 'string') {
-        setSearch(nextState.search);
+        submittedSearch = nextState.search;
+        clearSelection();
+        tableApi.setSearch(nextState.search);
+        onSearchChange?.(nextState.search);
+        if (searchTimeoutRef.current) {
+          clearTimeout(searchTimeoutRef.current);
+        }
+        queryUpdates.search = nextState.search;
+        queryUpdates.page = null;
+        queryUpdates.cursor = null;
       }
 
       if (typeof nextState.perPage === 'number') {
-        setPerPage(nextState.perPage);
+        tableApi.setPerPage(nextState.perPage);
+        onPerPageChange?.(nextState.perPage);
+        queryUpdates.perPage = nextState.perPage === pagination.defaultPerPage ? null : nextState.perPage;
+        queryUpdates.page = null;
+        queryUpdates.cursor = null;
       }
 
       if (typeof nextState.sort === 'string' || nextState.sort === null) {
         const direction: 'asc' | 'desc' | null =
           nextState.direction === 'asc' || nextState.direction === 'desc' ? nextState.direction : null;
-        setSort(nextState.sort, direction);
+        tableApi.setSort(nextState.sort, direction);
+        queryUpdates.sort = nextState.sort;
+        queryUpdates.direction = nextState.sort === null ? null : direction;
+        queryUpdates.page = null;
+        queryUpdates.cursor = null;
+      }
+
+      if (typeof nextState.page === 'number') {
+        queryUpdates.page = nextState.page <= 1 ? null : nextState.page;
+        queryUpdates.cursor = null;
       }
 
       if (nextState.columns && typeof nextState.columns === 'object' && !Array.isArray(nextState.columns)) {
-        Object.entries(nextState.columns).forEach(([attribute, visible]: [string, boolean]): void => {
+        const columnVisibilityPatch = nextState.columns as Record<string, boolean>;
+        Object.entries(columnVisibilityPatch).forEach(([attribute, visible]: [string, boolean]): void => {
           if (typeof visible === 'boolean') {
             tableApi.setColumnVisibility(attribute, visible);
           }
         });
-        syncColumnsQuery();
+
+        const nextHidden = tableApi.columns
+          .filter((col) => {
+            const patch = columnVisibilityPatch[col.attribute];
+            const isVisible = col.toggleable && typeof patch === 'boolean'
+              ? patch
+              : tableApi.isColumnVisible(col.attribute);
+            return !isVisible;
+          })
+          .map((col) => col.attribute);
+        queryUpdates.columns = nextHidden.length === 0 ? null : nextHidden;
       }
 
       if (Array.isArray(nextState.sticky)) {
@@ -1181,21 +1302,23 @@ function TableContent<T extends TableRow>(
           tableApi.setColumnSticky(column.attribute, nextState.sticky?.includes(column.attribute) ?? false);
         });
         void measureStickyOffsets();
+        queryUpdates.sticky = nextState.sticky;
+      }
 
-        if (autoVisit) {
-          visitWithQuery({
-            sticky: nextState.sticky,
-          });
-        }
+      if (autoVisit && Object.keys(queryUpdates).length > 0) {
+        visitWithQuery(
+          queryUpdates,
+          submittedSearch !== undefined ? () => tableApi.clearPendingSearch(submittedSearch) : undefined,
+        );
       }
     },
     [
       autoVisit,
+      clearSelection,
       measureStickyOffsets,
-      setPerPage,
-      setSearch,
-      setSort,
-      syncColumnsQuery,
+      onPerPageChange,
+      onSearchChange,
+      pagination.defaultPerPage,
       tableApi,
       tableDefinition.columns,
       visitWithQuery,
@@ -1225,8 +1348,19 @@ function TableContent<T extends TableRow>(
     [actionsApi, selectedRowKeys, selectionMode],
   );
 
-  const cellValueFor = (row: T, column: TableColumn, rowIndex: number): TableCellValue =>
-    (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnAttribute(column)]) as TableCellValue;
+  const handleForwardedToggleRowSelection = useCallback(
+    (row: TableRow): void => {
+      toggleRowSelection(row as T);
+    },
+    [toggleRowSelection],
+  );
+
+  const handleForwardedCellUpdated = useCallback(
+    (payload: { row: TableRow; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }): void => {
+      onCellUpdated?.(payload as CellUpdatedPayload<T>);
+    },
+    [onCellUpdated],
+  );
 
   useImperativeHandle(
     ref,
@@ -1514,6 +1648,7 @@ function TableContent<T extends TableRow>(
                             open={isFiltersOpen}
                             table={tableDefinition}
                             autoVisit={autoVisit}
+                            only={only}
                             onClose={closeFilters}
                             onFilterChange={(filters) => onFilterChange?.(filters)}
                           />
@@ -1533,6 +1668,7 @@ function TableContent<T extends TableRow>(
                               kanban={tableDefinition.kanban}
                               table={tableDefinition}
                               autoVisit={autoVisit}
+                              only={only}
                               renderColumn={kanbanColumnRenderer}
                               renderHeader={kanbanHeaderRenderer}
                               renderCard={kanbanCardRenderer}
@@ -1674,85 +1810,28 @@ function TableContent<T extends TableRow>(
                                         tableApi,
                                       })
                                     ) : (
-                                      <>
-                                        {selectable ? (
-                                          <td
-                                            className={[
-                                              tableConfig.classes.selectionCell,
-                                              rowKey(row) !== null && selectedRows.has(rowKey(row)!)
-                                                ? 'shadow-[inset_4px_0_0_0_rgb(209_213_219)]'
-                                                : '',
-                                            ].filter(Boolean).join(' ')}
-                                          >
-                                            <CommonCheckbox
-                                              checked={rowKey(row) !== null && selectedRows.has(rowKey(row)!)}
-                                              disabled={row._selectable === false || rowKey(row) === null}
-                                              ariaLabel={tableConfig.labels.selectRow}
-                                              onClick={(e) => e.stopPropagation()}
-                                              onChange={() => toggleRowSelection(row)}
-                                            />
-                                          </td>
-                                        ) : null}
-                                        {visibleColumns.map((column) => {
-                                          const value = cellValueFor(row, column, rowIndex);
-                                          const cellRenderer =
-                                            resolvedCellRenderers[column.attribute] ??
-                                            resolvedCellRenderers[`cell(${column.attribute})`];
-                                          return (
-                                            <TableCell
-                                              key={column.attribute}
-                                              column={column}
-                                              row={row}
-                                              value={value}
-                                              clickable
-                                              autoVisit={autoVisit}
-                                              hasClickListener={hasCellClickListener}
-                                              stickyOffset={stickyOffsets[column.attribute]}
-                                              stickySide={stickySides[column.attribute]}
-                                              onClick={handleForwardedCellClick}
-                                            >
-                                              {cellRenderer ? (
-                                                cellRenderer({ column, row, rowIndex, value })
-                                              ) : hasEditor(row, column) ? (
-                                                <EditableValue
-                                                  column={column}
-                                                  row={row}
-                                                  tableClass={typeof tableDefinition.meta.table === 'string' ? tableDefinition.meta.table : null}
-                                                  tableName={tableDefinition.name}
-                                                  autoVisit={autoVisit}
-                                                  onInteraction={(event: MouseEvent | ReactKeyboardEvent) =>
-                                                    handleForwardedCellClick({
-                                                      name: row._column_editing?.[columnAttribute(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
-                                                      row,
-                                                      column,
-                                                      value,
-                                                      event: event as MouseEvent,
-                                                    })
-                                                  }
-                                                  onUpdated={(payload) => onCellUpdated?.({ row, column, ...payload })}
-                                                  onError={(message) => onEditError?.(message)}
-                                                >
-                                                  {({ row: editedRow }) => (
-                                                    <CellValue
-                                                      column={column}
-                                                      row={editedRow}
-                                                      rowIndex={rowIndex}
-                                                      rowNumberStart={rowNumberStart}
-                                                    />
-                                                  )}
-                                                </EditableValue>
-                                              ) : (
-                                                <CellValue
-                                                  column={column}
-                                                  row={row}
-                                                  rowIndex={rowIndex}
-                                                  rowNumberStart={rowNumberStart}
-                                                />
-                                              )}
-                                            </TableCell>
-                                          );
-                                        })}
-                                      </>
+                                      <MemoTableRowCells
+                                        row={row}
+                                        rowIndex={rowIndex}
+                                        visibleColumns={visibleColumns}
+                                        selectable={selectable}
+                                        isSelected={rowKey(row) !== null && selectedRows.has(rowKey(row)!)}
+                                        isSelectionDisabled={row._selectable === false || rowKey(row) === null}
+                                        selectionCellClass={tableConfig.classes.selectionCell}
+                                        selectRowLabel={tableConfig.labels.selectRow}
+                                        rowNumberStart={rowNumberStart}
+                                        autoVisit={autoVisit}
+                                        hasCellClickListener={hasCellClickListener}
+                                        stickyOffsets={stickyOffsets}
+                                        stickySides={stickySides}
+                                        tableClass={typeof tableDefinition.meta.table === 'string' ? tableDefinition.meta.table : null}
+                                        tableName={tableDefinition.name}
+                                        resolvedCellRenderers={resolvedCellRenderers as MemoTableRowCellsProps['resolvedCellRenderers']}
+                                        onCellClick={handleForwardedCellClick}
+                                        onToggleRowSelection={handleForwardedToggleRowSelection}
+                                        onCellUpdated={onCellUpdated ? handleForwardedCellUpdated : undefined}
+                                        onEditError={onEditError}
+                                      />
                                     )
                                   }
                                 />
@@ -1829,6 +1908,7 @@ function TableContent<T extends TableRow>(
                         open={isFiltersOpen}
                         table={tableDefinition}
                         autoVisit={autoVisit}
+                        only={only}
                         onClose={closeFilters}
                         onFilterChange={(filters) => onFilterChange?.(filters)}
                       />
@@ -1838,6 +1918,7 @@ function TableContent<T extends TableRow>(
                       open={isFiltersOpen}
                       table={tableDefinition}
                       autoVisit={autoVisit}
+                      only={only}
                       onClose={closeFilters}
                       onFilterChange={(filters) => onFilterChange?.(filters)}
                     />

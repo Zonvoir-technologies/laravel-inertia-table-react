@@ -1,5 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import type { CellUpdatedPayload, TableCellValue, TableColumn, TableDefinition, TableRow, TableRowKey } from '../types/table';
+import { columnKey } from '../helpers/tableHelpers';
 import CellValue from './CellValue';
 import EditableValue from './EditableValue';
 import TableCell, { type CellClickPayload } from './TableCell';
@@ -51,9 +52,8 @@ export default function TableBody<T extends TableRow>({
 }: TableBodyProps<T>) {
   const tableConfig = useTableConfiguration();
 
-  const columnAttr = (column: TableColumn): string => column.attribute || column.key || column.name || '';
   const hasEditor = (row: T, column: TableColumn): boolean =>
-    Boolean(column.editor || row._column_editing?.[columnAttr(column)]);
+    Boolean(column.editor || row._column_editing?.[columnKey(column)]);
 
   const columnFromEvent = (event: MouseEvent): TableColumn | null => {
     const target: Element | null = event.target instanceof Element ? event.target : null;
@@ -82,7 +82,7 @@ export default function TableBody<T extends TableRow>({
   };
 
   const cellValueFor = (row: T, column: TableColumn, rowIndex: number): TableCellValue =>
-    (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnAttr(column)]) as TableCellValue;
+    (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnKey(column)]) as TableCellValue;
 
   return (
     <tbody className={tableConfig.classes.tbody}>
@@ -124,7 +124,7 @@ export default function TableBody<T extends TableRow>({
                         autoVisit={autoVisit}
                         onInteraction={(event: MouseEvent | ReactKeyboardEvent) =>
                           emitCellClick({
-                            name: row._column_editing?.[columnAttr(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
+                            name: row._column_editing?.[columnKey(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
                             row,
                             column,
                             value,

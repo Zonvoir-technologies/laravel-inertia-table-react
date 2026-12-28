@@ -17,6 +17,7 @@ export type ToggleColumnsDropdownProps = {
   table?: TableDefinition | TableResource;
   onToggle?: (attribute: string) => void;
   onReorder?: (columns: string[]) => void;
+  onPersistError?: (columns: string[]) => void;
 };
 
 export default function ToggleColumnsDropdown({
@@ -28,6 +29,7 @@ export default function ToggleColumnsDropdown({
   table,
   onToggle,
   onReorder,
+  onPersistError,
 }: ToggleColumnsDropdownProps) {
   const tableConfig = useTableConfiguration();
 
@@ -129,12 +131,22 @@ export default function ToggleColumnsDropdown({
     const insertIndex = dropPosition === 'before' ? targetIdx : targetIdx + 1;
     updatedAttrs.splice(Math.max(0, insertIndex), 0, moved);
 
-    onReorder?.(updatedAttrs);
-    if (tableApi && typeof tableApi.reorderColumns === 'function') {
-      tableApi.reorderColumns(updatedAttrs);
-    }
+    const applyOrder = (order: string[]): void => {
+      if (onReorder) {
+        onReorder(order);
+      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
+        tableApi.reorderColumns(order);
+      }
+    };
 
-    void persistColumnOrder(updatedAttrs);
+    applyOrder(updatedAttrs);
+
+    void persistColumnOrder(updatedAttrs).then((saved) => {
+      if (!saved && table && (table.name || table.meta?.table)) {
+        applyOrder(currentAttrs);
+        onPersistError?.(updatedAttrs);
+      }
+    });
     onDragEnd();
   };
 
@@ -156,8 +168,9 @@ export default function ToggleColumnsDropdown({
       : [];
 
     if (originalOrder.length > 0) {
-      onReorder?.(originalOrder);
-      if (tableApi && typeof tableApi.reorderColumns === 'function') {
+      if (onReorder) {
+        onReorder(originalOrder);
+      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
         tableApi.reorderColumns(originalOrder);
       }
     }
@@ -223,6 +236,12 @@ export default function ToggleColumnsDropdown({
             onDrop={canReorder ? (e) => onDrop(e, column.attribute) : undefined}
             onDragEnd={canReorder ? onDragEnd : undefined}
             onClick={() => onToggle?.(column.attribute)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onToggle?.(column.attribute);
+              }
+            }}
           >
             {canReorder ? (
               <span
@@ -243,6 +262,8 @@ export default function ToggleColumnsDropdown({
             >
               <Switch
                 size="sm"
+                tabIndex={-1}
+                ariaLabel={column.label}
                 checked={isColumnVisible(column.attribute)}
                 onChange={() => onToggle?.(column.attribute)}
               />

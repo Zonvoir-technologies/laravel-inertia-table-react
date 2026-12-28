@@ -3,6 +3,7 @@ import { twMerge } from 'tailwind-merge';
 import type { ImageConfig, TableCellValue, TableColumn, TableRow } from '../../types/table';
 import CommonIcon from '../Common/CommonIcon';
 import { safeImageUrl } from '../../helpers/safeUrl';
+import { columnKey } from '../../helpers/tableHelpers';
 
 export type ImageColumnProps = {
   column: TableColumn;
@@ -26,7 +27,7 @@ export default function ImageColumn({
   showContent = false,
   children,
 }: ImageColumnProps) {
-  const columnAttr = column.attribute || column.key || column.name || '';
+  const columnAttr = columnKey(column);
   const value = row[columnAttr] as TableCellValue;
 
   const image: ImageConfig | null = imageProp

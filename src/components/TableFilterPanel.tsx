@@ -24,6 +24,8 @@ export type TableFilterPanelProps = {
   value?: Record<string, FilterDraftState>;
   activeCount?: number;
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to filter visits. */
+  only?: string[];
   filterSlots?: FilterSlotsMap;
   onOpenChange?: (val: boolean) => void;
   onChange?: (val: Record<string, FilterDraftState>) => void;
@@ -39,6 +41,7 @@ export default function TableFilterPanel({
   filters,
   value,
   autoVisit = true,
+  only,
   filterSlots: filterSlotsProp,
   onOpenChange,
   onChange,
@@ -58,12 +61,28 @@ export default function TableFilterPanel({
     clearFilters: runClearFilters,
   } = useTableFilters(table, {
     autoVisit,
+    only,
     onFilterChange,
   });
 
   const tableConfig = useTableConfiguration();
   const { isDark, darkClass } = useTableDarkMode(tableConfig);
   const contextFilterSlots = useFilterSlots();
+
+  const activeFiltersKey = JSON.stringify(activeFilters);
+  const [isDirty, setIsDirty] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevActiveFiltersKey, setPrevActiveFiltersKey] = useState(activeFiltersKey);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setPrevActiveFiltersKey(activeFiltersKey);
+    setIsDirty(false);
+  } else if (activeFiltersKey !== prevActiveFiltersKey) {
+    setPrevActiveFiltersKey(activeFiltersKey);
+    setIsDirty(false);
+  }
+  const wasOpenRef = useRef(false);
+  const syncedFiltersKeyRef = useRef<string | null>(null);
 
   const panelRef = useRef<HTMLElement | null>(null);
   const [availableHeight, setAvailableHeight] = useState<string>('calc(100dvh - 1rem)');
@@ -155,11 +174,30 @@ export default function TableFilterPanel({
   }, [open, updateAvailableHeight]);
 
   useEffect(() => {
-    if (!open) return;
-    if (table) {
+    if (!open) {
+      wasOpenRef.current = false;
+      syncedFiltersKeyRef.current = null;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      syncedFiltersKeyRef.current = activeFiltersKey;
+      if (table) {
+        initDraft();
+      }
+      return;
+    }
+    if (activeFiltersKey !== syncedFiltersKeyRef.current) {
+      syncedFiltersKeyRef.current = activeFiltersKey;
+      if (table) {
+        initDraft();
+      }
+      return;
+    }
+    if (table && !isDirty) {
       initDraft();
     }
-  }, [activeFilters, initDraft, open, table]);
+  }, [activeFiltersKey, initDraft, isDirty, open, table]);
 
   const resolvedFilters = Array.isArray(filters) ? filters : tableFilterDefinitions;
   const resolvedModelValue = value !== undefined ? value : draftFilters;
@@ -182,10 +220,11 @@ export default function TableFilterPanel({
     onClose?.();
   };
 
-  const updateFilterValue = (
+  const updateFilterValue = useCallback((
     key: string,
     val: { comparator: string; value: FilterValue } | null,
   ) => {
+    setIsDirty(true);
     const updated = { ...resolvedModelValue };
     if (!val) {
       delete updated[key];
@@ -193,7 +232,7 @@ export default function TableFilterPanel({
       updated[key] = val;
     }
     setResolvedModelValue(updated);
-  };
+  }, [resolvedModelValue, setResolvedModelValue]);
 
   const handleEditFilter = (index: number) => {
     const activeItem = activeFilters[index];
@@ -220,22 +259,24 @@ export default function TableFilterPanel({
     onApply?.();
   };
 
-  const handleApply = () => {
+  const handleApply = useCallback(() => {
     if (isApplyDisabled) {
       return;
     }
+    setIsDirty(false);
     if (table) {
       runApplyFilters(resolvedModelValue);
     }
     onApply?.();
-  };
+  }, [isApplyDisabled, onApply, resolvedModelValue, runApplyFilters, table]);
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
+    setIsDirty(false);
     if (table) {
       runClearFilters();
     }
     onClear?.();
-  };
+  }, [onClear, runClearFilters, table]);
 
   const getFilterSlot = (key: string) => {
     return (

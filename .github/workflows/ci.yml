@@ -52,6 +52,11 @@ jobs:
           test -f dist/zonvoir-table.cjs || { echo "Missing dist/zonvoir-table.cjs"; exit 1; }
           test -f dist/index.d.ts || { echo "Missing dist/index.d.ts"; exit 1; }
 
+      - name: Verify ESM and CJS entrypoints have valid declarations
+        run: |
+          node -e "const fs=require('fs'); const dts=fs.readFileSync('dist/index.d.ts','utf8'); if (dts.includes(\"@inertiajs/core\")) { throw new Error('Public declarations must not import @inertiajs/core'); }"
+          node -e "const fs=require('fs'); const esm=fs.readFileSync('dist/zonvoir-table.js','utf8'); const cjs=fs.readFileSync('dist/zonvoir-table.cjs','utf8'); if (!esm.length || !cjs.length) throw new Error('Empty bundle output');"
+
       - name: Packaging dry-run
         run: npm pack --dry-run
 

@@ -27,6 +27,7 @@ export interface KanbanColumnProps {
   inFlightCardIds?: Set<string>;
   isDraggingColumn?: boolean;
   isLoadingMore?: boolean;
+  isLoadMoreFailed?: boolean;
   paginationMode?: KanbanPaginationMode;
   autoVisit?: boolean;
   renderHeader?: (props: { column: KanbanColumnPayload }) => ReactNode;
@@ -60,6 +61,7 @@ export default function KanbanColumn({
   inFlightCardIds = new Set<string>(),
   isDraggingColumn = false,
   isLoadingMore = false,
+  isLoadMoreFailed = false,
   paginationMode = 'infinite',
   autoVisit = true,
   renderHeader,
@@ -162,8 +164,8 @@ export default function KanbanColumn({
       className={[
         tableConfig.classes.kanbanColumn,
         isDraggingColumn ? tableConfig.classes.kanbanColumnDragging : '',
-        columnDropPosition === 'left' ? 'border-l-4 border-l-primary-500' : '',
-        columnDropPosition === 'right' ? 'border-r-4 border-r-primary-500' : '',
+        columnDropPosition === 'left' ? 'border-l-4 border-l-[var(--zt-primary,#475569)]' : '',
+        columnDropPosition === 'right' ? 'border-r-4 border-r-[var(--zt-primary,#475569)]' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -231,6 +233,7 @@ export default function KanbanColumn({
         activeDragCardId={activeDragCardId}
         inFlightCardIds={inFlightCardIds}
         isLoadingMore={isLoadingMore}
+        isLoadMoreFailed={isLoadMoreFailed}
         paginationMode={paginationMode}
         autoVisit={autoVisit}
         renderCard={renderCard}

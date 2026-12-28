@@ -424,7 +424,15 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
   const updateTimeInModel = (hour: number, minute: number) => {
     const curDate = parsedDate
       ? formatDateStr(parsedDate.year, parsedDate.month, parsedDate.day)
-      : formatDateStr(viewYear, viewMonth, now.getDate());
+      : formatDateStr(
+          viewYear,
+          viewMonth,
+          Math.min(now.getDate(), new Date(viewYear, viewMonth + 1, 0).getDate()),
+        );
+
+    if (isDateDisabled(curDate)) {
+      return;
+    }
 
     const h = String(hour).padStart(2, '0');
     const m = String(minute).padStart(2, '0');

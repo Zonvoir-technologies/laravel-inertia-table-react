@@ -161,17 +161,22 @@ export default function UsersIndex({ users }: { users: TableResource }) {
 Pass `config` to an individual table or wrap a subtree in `TableConfigurationProvider`:
 
 ```tsx
-import { TableConfigurationProvider, ZonvoirTable } from '@zonvoir/inertia-table-react';
+import { TableConfigurationProvider, ZonvoirTable, type TableConfiguration } from '@zonvoir/inertia-table-react';
 
-<TableConfigurationProvider config={{ darkMode: 'system' }}>
-  <ZonvoirTable
-    table={users}
-    config={{
-      labels: { rowsPerPage: 'Rows' },
-      classes: { root: 'embedded-table shadow-sm' },
-    }}
-  />
-</TableConfigurationProvider>
+// Define config outside the component (or memoize it) to avoid re-merging on every render.
+const providerConfig: TableConfiguration = { darkMode: 'system' };
+const tableConfig: TableConfiguration = {
+  labels: { rowsPerPage: 'Rows' },
+  classes: { root: 'embedded-table shadow-sm' },
+};
+
+export function UsersSection({ users }: { users: TableResource }) {
+  return (
+    <TableConfigurationProvider config={providerConfig}>
+      <ZonvoirTable table={users} config={tableConfig} />
+    </TableConfigurationProvider>
+  );
+}
 ```
 
 ### Global Configuration (`configureTable`)
@@ -238,6 +243,31 @@ module.exports = {
   ],
 };
 ```
+
+---
+
+## Runtime Behaviour
+
+### Partial Reloads (`only`)
+
+By default, sorting, searching, pagination, filter, and Kanban load-more visits reload all Inertia page props because the table cannot infer your prop name. Pass the `only` prop to restrict visits to specific prop keys:
+
+```tsx
+<ZonvoirTable table={users} only={['users']} />
+```
+
+### Icons & Content Security Policy
+
+Default icon names (for example `heroicons:*`, `fontisto:*`, and `akar-icons:*`) are resolved at runtime by Iconify (`https://api.iconify.design`). If your application runs offline or enforces a strict Content Security Policy:
+
+- Allow `https://api.iconify.design` in `connect-src`, **or**
+- Replace string icon names with local React components via `configureTable({ icons: { search: SearchIcon, ... } })`.
+
+### Actions, Exports, and Inline Editing Callbacks
+
+- **Custom actions (`useActions` / `performAction`):** Sync handlers must invoke the supplied `onFinish()` callback to clear loading state. Handlers that return a Promise settle automatically: `onExecuted` fires only on fulfillment, and rejections invoke `onError` instead.
+- **Exports (`TableExports`):** Export download endpoints are checked against the current origin. Failed downloads display an alert and invoke `onError(message, exportAction)`.
+- **Inline edits (`EditableValue`):** Server validation errors are rendered next to the input with `role="alert"` and linked via `aria-describedby`. By default (`autoVisit: true`), edits submit through Inertia and rely on refreshed page props; `onUpdated` fires only when `autoVisit` is `false` (fetch mode).
 
 ---
 

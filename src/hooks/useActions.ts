@@ -3,9 +3,11 @@ import { router } from '@inertiajs/react';
 import { normalizeTable } from '../helpers/normalizeTable';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
+import { isTableDefinition } from '../helpers/tableHelpers';
 import type { TableAction, TableDefinition, TableMetaValue, TableResource, TableRow, TableRowKey } from '../types/table';
 
 export type ActionExecutionPayload = { action: TableAction; response?: TableMetaValue };
+export type ActionErrorPayload = { action: TableAction; error: unknown };
 export type ActionSelectionMode = 'page' | 'all';
 export type CustomActionContext = { selectionMode?: ActionSelectionMode };
 export type CustomActionHandler = (
@@ -19,6 +21,13 @@ export type LoadingActionSetter = (
   valueOrUpdater: string | null | ((prev: string | null) => string | null),
 ) => void;
 
+/**
+ * Executes a custom action handler and tracks its loading state.
+ *
+ * If the handler returns a Promise/thenable, loading clears automatically once it settles;
+ * `onExecuted` is called only on success, and rejections invoke `onError` instead.
+ * Sync handlers must invoke the supplied `onFinish` callback when finished.
+ */
 export const performCustomAction = (
   action: TableAction,
   keys: TableRowKey[],
@@ -26,12 +35,13 @@ export const performCustomAction = (
   handler?: CustomActionHandler,
   onExecuted?: (payload: ActionExecutionPayload) => void,
   context?: CustomActionContext,
+  onError?: (payload: ActionErrorPayload) => void,
 ): void => {
   setLoadingAction(action.key);
 
   let finished = false;
 
-  const onFinish = (): void => {
+  const finish = (outcome: { success: true } | { success: false; error: unknown }): void => {
     if (finished) {
       return;
     }
@@ -40,21 +50,30 @@ export const performCustomAction = (
 
     setLoadingAction((prev) => (prev === action.key ? null : prev));
 
-    onExecuted?.({ action });
+    if (outcome.success) {
+      onExecuted?.({ action });
+    } else {
+      onError?.({ action, error: outcome.error });
+    }
   };
+
+  const onFinish = (): void => finish({ success: true });
 
   try {
     if (handler) {
       const result = handler(action, [...keys], onFinish, context);
 
       if (result && typeof result.then === 'function') {
-        Promise.resolve(result).catch(onFinish);
+        Promise.resolve(result).then(
+          () => finish({ success: true }),
+          (error: unknown) => finish({ success: false, error }),
+        );
       }
     } else {
       onFinish();
     }
   } catch (error) {
-    onFinish();
+    finish({ success: false, error });
     throw error;
   }
 };
@@ -64,6 +83,8 @@ export type UseActionsOptions = {
   selectionMode?: ActionSelectionMode;
   onCustomAction?: CustomActionHandler;
   onExecuted?: (payload: ActionExecutionPayload) => void;
+  /** Called when a custom action handler rejects or throws. */
+  onError?: (payload: ActionErrorPayload) => void;
 };
 
 export type UseActionsApi = {
@@ -74,18 +95,6 @@ export type UseActionsApi = {
   toggleItem: (key: TableRowKey | '*') => void;
   clearSelection: () => void;
   performAction: (action: TableAction, keys?: TableRowKey[], selectionMode?: ActionSelectionMode) => void;
-};
-
-const isTableDefinition = <T extends TableRow>(
-  table: TableResource<T> | TableDefinition<T> | undefined
-): table is TableDefinition<T> => {
-  return (
-    Boolean(table) &&
-    Array.isArray((table as TableDefinition<T>).rows) &&
-    Array.isArray((table as TableDefinition<T>).columns) &&
-    typeof (table as TableDefinition<T>).pagination === 'object' &&
-    typeof (table as TableDefinition<T>).sorting === 'object'
-  );
 };
 
 const normalizeCurrentTable = <T extends TableRow>(
@@ -110,6 +119,9 @@ const rowKey = <T extends TableRow>(table: TableDefinition<T>, row: T): TableRow
   return typeof value === 'string' || typeof value === 'number' ? value : null;
 };
 
+/**
+ * Headless hook for row selection and executing link, server endpoint, and custom actions.
+ */
 export function useActions<T extends TableRow = TableRow>(
   table: TableResource<T> | TableDefinition<T> | undefined,
   options: UseActionsOptions = {}
@@ -211,6 +223,7 @@ export function useActions<T extends TableRow = TableRow>(
         optionsRef.current.onCustomAction,
         optionsRef.current.onExecuted,
         { selectionMode: resolvedMode },
+        optionsRef.current.onError,
       );
       return;
     }

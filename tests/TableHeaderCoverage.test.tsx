@@ -37,7 +37,7 @@ describe('TableHeader guards', () => {
     expect(container.querySelector('thead')?.className).toContain('relative');
 
     // Column 0 (name): sortable & stickable & not toggleable -> click trigger opens menu
-    const nameBtn = container.querySelectorAll('th')[0].querySelector('[role="button"]')!;
+    const nameBtn = container.querySelectorAll('th')[0].querySelector('button')!;
     fireEvent.click(nameBtn);
     const nameItems = document.body.querySelectorAll<HTMLElement>('[role="menuitem"]');
     fireEvent.click(nameItems[0]); // sort asc
@@ -49,7 +49,7 @@ describe('TableHeader guards', () => {
     expect(onStick).toHaveBeenCalledWith(columns[0]);
 
     // Column 1 (email): toggleable only -> click opens menu with hide
-    const emailBtn = container.querySelectorAll('th')[1].querySelector('[role="button"]')!;
+    const emailBtn = container.querySelectorAll('th')[1].querySelector('button')!;
     fireEvent.click(emailBtn);
     const emailItems = document.body.querySelectorAll<HTMLElement>('[role="menuitem"]');
     fireEvent.click(emailItems[0]); // hide

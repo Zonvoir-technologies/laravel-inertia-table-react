@@ -12,6 +12,7 @@ import type {
 } from '../types/table';
 import { jsonRequestHeaders } from '../helpers/requestHeaders';
 import { sameOriginUrl } from '../helpers/safeUrl';
+import { columnKey as resolveColumnKey } from '../helpers/tableHelpers';
 
 export interface UseKanbanOptions {
   table?: TableDefinition;
@@ -45,19 +46,24 @@ const safeCardPatch = (value: KanbanCardPayload): Partial<KanbanCardPayload> =>
 const arraysEqual = <T extends string | number>(left: T[], right: T[]): boolean =>
   left.length === right.length && left.every((value, index) => String(value) === String(right[index]));
 
+const cloneCard = (card: KanbanCardPayload): KanbanCardPayload => ({
+  ...card,
+  values: card.values ? { ...card.values } : undefined,
+  allowed: card.allowed ? { ...card.allowed, destinations: [...(card.allowed.destinations ?? [])] } : undefined,
+  actions: card.actions ? [...card.actions] : undefined,
+});
+
 const cloneColumn = (column: KanbanColumnPayload): KanbanColumnPayload => ({
   ...column,
   meta: { ...(column.meta ?? {}) },
-  cards: column.cards.map((card) => ({
-    ...card,
-    values: card.values ? { ...card.values } : undefined,
-    allowed: card.allowed ? { ...card.allowed, destinations: [...(card.allowed.destinations ?? [])] } : undefined,
-    actions: card.actions ? [...card.actions] : undefined,
-  })),
+  cards: column.cards.map(cloneCard),
   pagination: { ...column.pagination },
 });
 
 const cloneColumns = (source: KanbanColumnPayload[]): KanbanColumnPayload[] => source.map(cloneColumn);
+
+const createInitialColumns = (kanbanSource: KanbanPayload | undefined): KanbanColumnPayload[] =>
+  kanbanSource?.columns ? mergeColumnsFromPayload(kanbanSource, [], true) : [];
 
 const mergeColumnsFromPayload = (
   payload: KanbanPayload,
@@ -85,6 +91,18 @@ const mergeColumnsFromPayload = (
       };
     }
 
+    const isOlderPage = existing
+      && sameDataSet
+      && newColumn.pagination.page < existing.pagination.page;
+
+    if (isOlderPage) {
+      return {
+        ...newColumn,
+        cards: existing.cards,
+        pagination: { ...existing.pagination },
+      };
+    }
+
     return cloneColumn(newColumn);
   });
 };
@@ -102,19 +120,145 @@ const findCardIn = (
   return null;
 };
 
+const applyMove = (
+  currentColumns: KanbanColumnPayload[],
+  cardId: string | number,
+  sourceColumnKey: string,
+  destinationColumnKey: string,
+  movedCard: KanbanCardPayload,
+  targetIndex?: number,
+): KanbanColumnPayload[] => {
+  const nextColumns = cloneColumns(currentColumns);
+  const nextSource = nextColumns.find((c) => c.key === sourceColumnKey);
+  const nextDest = nextColumns.find((c) => c.key === destinationColumnKey);
+  if (!nextSource || !nextDest) {
+    return currentColumns;
+  }
+
+  const cardKey = String(cardId);
+  const idx = nextSource.cards.findIndex((c) => String(c.id) === cardKey);
+  if (idx !== -1) {
+    nextSource.cards.splice(idx, 1);
+  }
+
+  if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex <= nextDest.cards.length) {
+    nextDest.cards.splice(targetIndex, 0, movedCard);
+  } else {
+    nextDest.cards.push(movedCard);
+  }
+
+  return nextColumns;
+};
+
+const revertMove = (
+  currentColumns: KanbanColumnPayload[],
+  move: {
+    card: KanbanCardPayload;
+    fromColumnKey: string;
+    toColumnKey: string;
+    fromIndex: number;
+  },
+): KanbanColumnPayload[] => {
+  const nextColumns = cloneColumns(currentColumns);
+  const currentInfo = findCardIn(nextColumns, move.card.id);
+  const sourceColumn = nextColumns.find((c) => c.key === move.fromColumnKey);
+  if (!sourceColumn) {
+    return currentColumns;
+  }
+
+  if (currentInfo) {
+    if (currentInfo.column.key !== move.toColumnKey) {
+      return currentColumns;
+    }
+    currentInfo.column.cards.splice(currentInfo.index, 1);
+  }
+
+  const insertAt = Math.max(0, Math.min(move.fromIndex, sourceColumn.cards.length));
+  sourceColumn.cards.splice(insertAt, 0, cloneCard(move.card));
+  return nextColumns;
+};
+
+const reorderColumnCards = (
+  currentColumns: KanbanColumnPayload[],
+  columnKey: string,
+  targetOrderIds: Array<string | number>,
+): KanbanColumnPayload[] => {
+  const nextColumns = cloneColumns(currentColumns);
+  const targetCol = nextColumns.find((c) => c.key === columnKey);
+  if (!targetCol) {
+    return currentColumns;
+  }
+
+  const cardMap = new Map(targetCol.cards.map((c) => [String(c.id), c]));
+  const reordered: KanbanCardPayload[] = [];
+
+  for (const id of targetOrderIds) {
+    const card = cardMap.get(String(id));
+    if (card) {
+      reordered.push(card);
+      cardMap.delete(String(id));
+    }
+  }
+
+  for (const remaining of cardMap.values()) {
+    reordered.push(remaining);
+  }
+
+  targetCol.cards = reordered;
+  return nextColumns;
+};
+
+const reorderColumnList = (
+  currentColumns: KanbanColumnPayload[],
+  targetKeys: string[],
+): KanbanColumnPayload[] => {
+  const colMap = new Map(currentColumns.map((c) => [c.key, c]));
+  const reordered: KanbanColumnPayload[] = [];
+
+  for (const key of targetKeys) {
+    const col = colMap.get(key);
+    if (col) {
+      reordered.push(col);
+      colMap.delete(key);
+    }
+  }
+
+  for (const remaining of colMap.values()) {
+    reordered.push(remaining);
+  }
+
+  return reordered;
+};
+
+/**
+ * Manages client-side Kanban board state, optimistic card/column mutations,
+ * targeted rollbacks, and incremental page merging.
+ *
+ * When `options.useInertia` is true, card moves issue Inertia POST visits;
+ * otherwise mutations use `fetch` with JSON and CSRF headers.
+ */
 export function useKanban(
   kanbanSource: KanbanPayload | undefined,
   options: UseKanbanOptions = {},
 ) {
-  const initialColumns = kanbanSource?.columns ? mergeColumnsFromPayload(kanbanSource, [], true) : [];
-  const [columns, setColumnsState] = useState<KanbanColumnPayload[]>(initialColumns);
-  const columnsRef = useRef<KanbanColumnPayload[]>(initialColumns);
-  const committedColumnsRef = useRef<KanbanColumnPayload[]>(cloneColumns(initialColumns));
+  const [columns, setColumnsState] = useState<KanbanColumnPayload[]>(() => createInitialColumns(kanbanSource));
+  const columnsRef = useRef<KanbanColumnPayload[] | null>(null);
+  const committedColumnsRef = useRef<KanbanColumnPayload[] | null>(null);
+  if (columnsRef.current === null) {
+    columnsRef.current = columns;
+  }
+  if (committedColumnsRef.current === null) {
+    committedColumnsRef.current = cloneColumns(columns);
+  }
+
+  const getColumns = useCallback((): KanbanColumnPayload[] => columnsRef.current ?? [], []);
+  const getCommittedColumns = useCallback((): KanbanColumnPayload[] => committedColumnsRef.current ?? [], []);
 
   const [inFlightCardIds, setInFlightCardIds] = useState<Set<string>>(() => new Set());
   const inFlightCardIdsRef = useRef<Set<string>>(new Set());
   const [inFlightColumnKeys, setInFlightColumnKeys] = useState<Set<string>>(() => new Set());
   const inFlightColumnKeysRef = useRef<Set<string>>(new Set());
+  const isReorderingColumnsRef = useRef<boolean>(false);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -145,12 +289,12 @@ export function useKanban(
     }
 
     const sameDataSet = prevDataKeyRef.current === undefined || dataKey === prevDataKeyRef.current;
-    const nextCols = mergeColumnsFromPayload(payload, columnsRef.current, sameDataSet);
-    const nextCommitted = mergeColumnsFromPayload(payload, committedColumnsRef.current, sameDataSet);
+    const nextCols = mergeColumnsFromPayload(payload, getColumns(), sameDataSet);
+    const nextCommitted = mergeColumnsFromPayload(payload, getCommittedColumns(), sameDataSet);
     committedColumnsRef.current = nextCommitted;
     setColumns(nextCols);
     prevDataKeyRef.current = dataKey;
-  }, [setColumns]);
+  }, [getColumns, getCommittedColumns, setColumns]);
 
   useEffect(() => {
     if (prevKanbanRef.current !== kanbanSource || prevDataKeyRef.current !== options.dataKey) {
@@ -164,18 +308,18 @@ export function useKanban(
   const canReorderColumns = Boolean(kanbanSource?.capabilities?.reorderColumns);
 
   const findColumn = useCallback((key: string): KanbanColumnPayload | undefined =>
-    columnsRef.current.find((c) => c.key === key), []);
+    getColumns().find((c) => c.key === key), [getColumns]);
 
   const findCard = useCallback((cardId: string | number): { card: KanbanCardPayload; column: KanbanColumnPayload; index: number } | null =>
-    findCardIn(columnsRef.current, cardId), []);
+    findCardIn(getColumns(), cardId), [getColumns]);
 
   const commitState = useCallback(async (): Promise<void> => {
     try {
-      await optionsRef.current.onStateCommitted?.(cloneColumns(committedColumnsRef.current));
+      await optionsRef.current.onStateCommitted?.(cloneColumns(getCommittedColumns()));
     } catch {
       // History synchronization must never roll back a mutation already accepted by the server.
     }
-  }, []);
+  }, [getCommittedColumns]);
 
   const isValidDestination = useCallback((card: KanbanCardPayload, targetColumnKey: string): boolean => {
     const currentKanban = kanbanRef.current;
@@ -183,12 +327,13 @@ export function useKanban(
       return false;
     }
 
-    const source = findCardIn(columnsRef.current, card.id)?.column.key;
+    const currentColumns = getColumns();
+    const source = findCardIn(currentColumns, card.id)?.column.key;
     if (source === targetColumnKey) {
       return false;
     }
 
-    const targetCol = columnsRef.current.find((c) => c.key === targetColumnKey);
+    const targetCol = currentColumns.find((c) => c.key === targetColumnKey);
     if (!targetCol) {
       return false;
     }
@@ -198,7 +343,7 @@ export function useKanban(
     }
 
     return true;
-  }, []);
+  }, [getColumns]);
 
   const updateCardIn = useCallback((
     sourceColumns: KanbanColumnPayload[],
@@ -215,7 +360,7 @@ export function useKanban(
     if (!nextInfo) return { nextColumns: sourceColumns, updatedCard: null };
 
     const { card, column: sourceColumn, index } = nextInfo;
-    const attribute = column.attribute || column.key || column.name || '';
+    const attribute = resolveColumnKey(column);
 
     const updatedCard: KanbanCardPayload = {
       ...card,
@@ -265,16 +410,16 @@ export function useKanban(
     value: TableCellValue,
     image?: ImageConfig | null,
   ): KanbanCardPayload | null => {
-    const result = updateCardIn(columnsRef.current, cardId, column, value, image);
+    const result = updateCardIn(getColumns(), cardId, column, value, image);
     if (!result.updatedCard) return null;
 
     setColumns(result.nextColumns);
-    const committedResult = updateCardIn(committedColumnsRef.current, cardId, column, value, image);
+    const committedResult = updateCardIn(getCommittedColumns(), cardId, column, value, image);
     committedColumnsRef.current = committedResult.nextColumns;
     void commitState();
 
     return result.updatedCard;
-  }, [commitState, setColumns, updateCardIn]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns, updateCardIn]);
 
   const moveCard = useCallback(async (
     cardId: string | number,
@@ -286,47 +431,35 @@ export function useKanban(
       return { success: false, error: 'Card mutation already in flight' };
     }
 
-    const cardInfo = findCardIn(columnsRef.current, cardId);
+    const currentColumns = getColumns();
+    const cardInfo = findCardIn(currentColumns, cardId);
     if (!cardInfo) {
       return { success: false, error: 'Card not found' };
     }
 
-    const { card, column: sourceCol } = cardInfo;
+    const { card, column: sourceCol, index: fromIndex } = cardInfo;
 
     if (!isValidDestination(card, destinationColumnKey)) {
       return { success: false, error: 'Invalid destination column' };
     }
 
-    const destCol = columnsRef.current.find((c) => c.key === destinationColumnKey);
+    const destCol = currentColumns.find((c) => c.key === destinationColumnKey);
     if (!destCol) {
       return { success: false, error: 'Destination column not found' };
     }
 
-    const snapshotColumns = cloneColumns(columnsRef.current);
+    const originalCardSnapshot = cloneCard(card);
 
     inFlightCardIdsRef.current.add(cardKey);
     setInFlightCardIds(new Set(inFlightCardIdsRef.current));
     setErrorMessage(null);
 
-    const nextColumns = cloneColumns(columnsRef.current);
-    const nextSource = nextColumns.find((c) => c.key === sourceCol.key);
-    const nextDest = nextColumns.find((c) => c.key === destinationColumnKey);
     const movedCard: KanbanCardPayload = {
       ...card,
       group: destCol.value,
     };
 
-    if (nextSource && nextDest) {
-      const idx = nextSource.cards.findIndex((c) => String(c.id) === cardKey);
-      if (idx !== -1) nextSource.cards.splice(idx, 1);
-
-      if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex <= nextDest.cards.length) {
-        nextDest.cards.splice(targetIndex, 0, movedCard);
-      } else {
-        nextDest.cards.push(movedCard);
-      }
-      setColumns(nextColumns);
-    }
+    setColumns(applyMove(currentColumns, cardId, sourceCol.key, destinationColumnKey, movedCard, targetIndex));
 
     setStatusMessage(`Moving card "${card.title || cardId}" to ${destCol.label}...`);
 
@@ -388,7 +521,7 @@ export function useKanban(
       if (data?.card) {
         const patch = safeCardPatch(data.card);
         finalMovedCard = { ...movedCard, ...patch };
-        const refreshed = cloneColumns(columnsRef.current);
+        const refreshed = cloneColumns(getColumns());
         const info = findCardIn(refreshed, cardId);
         if (info) {
           info.column.cards.splice(info.index, 1, finalMovedCard);
@@ -397,7 +530,7 @@ export function useKanban(
       }
 
       if (!usesInertia) {
-        const nextCommitted = cloneColumns(committedColumnsRef.current);
+        const nextCommitted = cloneColumns(getCommittedColumns());
         const committedCardInfo = findCardIn(nextCommitted, cardId);
         const committedDestination = nextCommitted.find((column) => column.key === destinationColumnKey);
         if (committedCardInfo && committedDestination) {
@@ -427,7 +560,12 @@ export function useKanban(
 
       return { success: true, card: finalMovedCard };
     } catch (err) {
-      setColumns(snapshotColumns);
+      setColumns(revertMove(getColumns(), {
+        card: originalCardSnapshot,
+        fromColumnKey: sourceCol.key,
+        toColumnKey: destinationColumnKey,
+        fromIndex,
+      }));
 
       const message = err instanceof Error ? err.message : 'Failed to move card';
       setErrorMessage(message);
@@ -439,7 +577,7 @@ export function useKanban(
       inFlightCardIdsRef.current.delete(cardKey);
       setInFlightCardIds(new Set(inFlightCardIdsRef.current));
     }
-  }, [commitState, isValidDestination, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, isValidDestination, setColumns]);
 
   const reorderCards = useCallback(async (
     columnKey: string,
@@ -450,7 +588,8 @@ export function useKanban(
       return { success: false, error: 'Card reordering is disabled' };
     }
 
-    const column = columnsRef.current.find((c) => c.key === columnKey);
+    const currentColumns = getColumns();
+    const column = currentColumns.find((c) => c.key === columnKey);
     if (!column) {
       return { success: false, error: 'Column not found' };
     }
@@ -464,32 +603,11 @@ export function useKanban(
       return { success: true };
     }
 
-    const snapshotColumns = cloneColumns(columnsRef.current);
     inFlightColumnKeysRef.current.add(columnKey);
     setInFlightColumnKeys(new Set(inFlightColumnKeysRef.current));
     setErrorMessage(null);
 
-    const nextColumns = cloneColumns(columnsRef.current);
-    const targetCol = nextColumns.find((c) => c.key === columnKey);
-    if (targetCol) {
-      const cardMap = new Map(targetCol.cards.map((c) => [String(c.id), c]));
-      const reordered: KanbanCardPayload[] = [];
-
-      for (const id of newCardIds) {
-        const card = cardMap.get(String(id));
-        if (card) {
-          reordered.push(card);
-          cardMap.delete(String(id));
-        }
-      }
-
-      for (const remaining of cardMap.values()) {
-        reordered.push(remaining);
-      }
-
-      targetCol.cards = reordered;
-      setColumns(nextColumns);
-    }
+    setColumns(reorderColumnCards(currentColumns, columnKey, newCardIds));
 
     setStatusMessage(`Reordering cards in ${column.label}...`);
 
@@ -517,20 +635,7 @@ export function useKanban(
         throw new Error(message);
       }
 
-      const nextCommitted = cloneColumns(committedColumnsRef.current);
-      const committedColumn = nextCommitted.find((item) => item.key === columnKey);
-      if (committedColumn) {
-        const committedCardMap = new Map(committedColumn.cards.map((card) => [String(card.id), card]));
-        committedColumn.cards = [
-          ...newCardIds.flatMap((id) => {
-            const committedCard = committedCardMap.get(String(id));
-            if (!committedCard) return [];
-            committedCardMap.delete(String(id));
-            return [committedCard];
-          }),
-          ...committedCardMap.values(),
-        ];
-      }
+      const nextCommitted = reorderColumnCards(getCommittedColumns(), columnKey, newCardIds);
       committedColumnsRef.current = nextCommitted;
       await commitState();
 
@@ -539,7 +644,7 @@ export function useKanban(
 
       return { success: true };
     } catch (err) {
-      setColumns(snapshotColumns);
+      setColumns(reorderColumnCards(getColumns(), columnKey, currentIds));
       const message = err instanceof Error ? err.message : 'Failed to reorder cards';
       setErrorMessage(message);
       setStatusMessage(`Failed to reorder cards: ${message}`);
@@ -550,7 +655,7 @@ export function useKanban(
       inFlightColumnKeysRef.current.delete(columnKey);
       setInFlightColumnKeys(new Set(inFlightColumnKeysRef.current));
     }
-  }, [commitState, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns]);
 
   const reorderColumns = useCallback(async (
     newColumnKeys: string[],
@@ -560,30 +665,20 @@ export function useKanban(
       return { success: false, error: 'Column reordering is disabled' };
     }
 
-    const currentKeys = columnsRef.current.map((c) => c.key);
+    if (isReorderingColumnsRef.current) {
+      return { success: false, error: 'Column reordering already in progress' };
+    }
+
+    const currentColumns = getColumns();
+    const currentKeys = currentColumns.map((c) => c.key);
     if (arraysEqual(currentKeys, newColumnKeys)) {
       return { success: true };
     }
 
-    const snapshotColumns = cloneColumns(columnsRef.current);
+    isReorderingColumnsRef.current = true;
     setErrorMessage(null);
 
-    const colMap = new Map(columnsRef.current.map((c) => [c.key, c]));
-    const reordered: KanbanColumnPayload[] = [];
-
-    for (const key of newColumnKeys) {
-      const col = colMap.get(key);
-      if (col) {
-        reordered.push(col);
-        colMap.delete(key);
-      }
-    }
-
-    for (const remaining of colMap.values()) {
-      reordered.push(remaining);
-    }
-
-    setColumns(reordered);
+    setColumns(reorderColumnList(currentColumns, newColumnKeys));
     setStatusMessage('Reordered columns');
 
     const table = optionsRef.current.table;
@@ -613,38 +708,30 @@ export function useKanban(
         throw new Error(message);
       }
 
-      const nextCommitted = cloneColumns(committedColumnsRef.current);
-      const committedColumnMap = new Map(nextCommitted.map((column) => [column.key, column]));
-      committedColumnsRef.current = [
-        ...newColumnKeys.flatMap((key) => {
-          const committedColumn = committedColumnMap.get(key);
-          if (!committedColumn) return [];
-          committedColumnMap.delete(key);
-          return [committedColumn];
-        }),
-        ...committedColumnMap.values(),
-      ];
+      committedColumnsRef.current = reorderColumnList(getCommittedColumns(), newColumnKeys);
       await commitState();
 
       optionsRef.current.onColumnsReordered?.(newColumnKeys);
       return { success: true };
     } catch (err) {
-      setColumns(snapshotColumns);
+      setColumns(reorderColumnList(getColumns(), currentKeys));
       const message = err instanceof Error ? err.message : 'Failed to save column order';
       setErrorMessage(message);
       setStatusMessage(`Failed to save column order: ${message}`);
       optionsRef.current.onError?.(message);
 
       return { success: false, error: message };
+    } finally {
+      isReorderingColumnsRef.current = false;
     }
-  }, [commitState, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns]);
 
   const appendCards = useCallback((
     columnKey: string,
     newCards: KanbanCardPayload[],
     pagination: KanbanColumnPagination,
   ): void => {
-    const nextColumns = cloneColumns(columnsRef.current);
+    const nextColumns = cloneColumns(getColumns());
     const column = nextColumns.find((c) => c.key === columnKey);
     if (!column) {
       return;
@@ -656,10 +743,10 @@ export function useKanban(
     column.cards.push(...toAppend);
     column.pagination = { ...pagination };
     setColumns(nextColumns);
-  }, [setColumns]);
+  }, [getColumns, setColumns]);
 
   const loadMore = useCallback((columnKey: string): void => {
-    const column = columnsRef.current.find((c) => c.key === columnKey);
+    const column = getColumns().find((c) => c.key === columnKey);
     if (!column || !column.pagination.hasMore) {
       return;
     }
@@ -667,7 +754,7 @@ export function useKanban(
     const nextPage = column.pagination.page + 1;
     setStatusMessage(`Loading more cards for ${column.label}...`);
     optionsRef.current.onLoadMore?.({ column: columnKey, page: nextPage });
-  }, []);
+  }, [getColumns]);
 
   const clearError = useCallback((): void => {
     setErrorMessage(null);

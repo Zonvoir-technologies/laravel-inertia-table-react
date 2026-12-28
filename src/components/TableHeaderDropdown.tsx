@@ -40,9 +40,9 @@ export default function TableHeaderDropdown({
       width={120}
       ariaLabel={column.label}
       renderTrigger={({ open, toggle }) => (
-        <div
+        <button
+          type="button"
           className={resolvedTriggerClass}
-          role="button"
           aria-expanded={open}
           aria-haspopup="menu"
           onClick={(e) => {
@@ -52,7 +52,7 @@ export default function TableHeaderDropdown({
         >
           {children}
           <CommonIcon icon="sort" />
-        </div>
+        </button>
       )}
     >
       {({ close }) => (

@@ -1,6 +1,7 @@
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { visitUrl } from '../helpers/visitUrl';
+import { isModifiedClick } from '../helpers/tableHelpers';
 import { safeNavigationUrl } from '../helpers/safeUrl';
 import type { TableCellValue, TableColumn, TableRow, TableUrl, TableUrlValue } from '../types/table';
 import { useTableConfiguration } from '../config/tableConfig';
@@ -20,6 +21,7 @@ export type TableCellProps = {
   value?: TableCellValue;
   stickyOffset?: number;
   stickySide?: 'left' | 'right';
+  ariaSort?: 'ascending' | 'descending' | 'none';
   clickable?: boolean;
   autoVisit?: boolean;
   hasClickListener?: boolean;
@@ -55,6 +57,7 @@ export default function TableCell({
   value,
   stickyOffset,
   stickySide = 'left',
+  ariaSort,
   clickable = false,
   autoVisit = true,
   hasClickListener = false,
@@ -107,6 +110,10 @@ export default function TableCell({
   };
 
   const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (isModifiedClick(event)) {
+      return;
+    }
+
     event.stopPropagation();
     emitClick(event);
 
@@ -171,6 +178,7 @@ export default function TableCell({
       className={cellClasses}
       style={cellStyle}
       data-column={column.attribute}
+      aria-sort={as === 'th' ? ariaSort : undefined}
       draggable={draggable}
       onClick={handleCellClick}
       onDragStart={onDragStart}

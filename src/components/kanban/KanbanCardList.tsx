@@ -53,6 +53,7 @@ export interface KanbanCardListProps {
   activeDragCardId?: string | number | null;
   inFlightCardIds?: Set<string>;
   isLoadingMore?: boolean;
+  isLoadMoreFailed?: boolean;
   paginationMode?: KanbanPaginationMode;
   autoVisit?: boolean;
   renderCard?: (props: KanbanCardSlotProps) => ReactNode;
@@ -79,6 +80,7 @@ export default function KanbanCardList({
   activeDragCardId = null,
   inFlightCardIds = new Set<string>(),
   isLoadingMore = false,
+  isLoadMoreFailed = false,
   paginationMode = 'infinite',
   autoVisit = true,
   renderCard,
@@ -102,12 +104,21 @@ export default function KanbanCardList({
   const infiniteScrollSentinelRef = useRef<HTMLDivElement | null>(null);
   const infiniteLoadRequestedRef = useRef(false);
   const prevPageRef = useRef<number | undefined>(column.pagination?.page);
-  const prevLoadingMoreRef = useRef(isLoadingMore);
   const onLoadMoreRef = useRef(onLoadMore);
+  const isLoadingMoreRef = useRef(isLoadingMore);
+  const isLoadMoreFailedRef = useRef(isLoadMoreFailed);
 
   useEffect(() => {
     onLoadMoreRef.current = onLoadMore;
   }, [onLoadMore]);
+
+  useEffect(() => {
+    isLoadingMoreRef.current = isLoadingMore;
+  }, [isLoadingMore]);
+
+  useEffect(() => {
+    isLoadMoreFailedRef.current = isLoadMoreFailed;
+  }, [isLoadMoreFailed]);
 
   const cards = column.cards || [];
   const hasCards = cards.length > 0;
@@ -120,11 +131,9 @@ export default function KanbanCardList({
       prevPageRef.current = currentPage;
       infiniteLoadRequestedRef.current = false;
     }
-    if (prevLoadingMoreRef.current && !isLoadingMore) {
-      infiniteLoadRequestedRef.current = false;
-    }
-    prevLoadingMoreRef.current = isLoadingMore;
+  }, [currentPage]);
 
+  useEffect(() => {
     const sentinel = infiniteScrollSentinelRef.current;
     if (
       paginationMode !== 'infinite'
@@ -137,9 +146,17 @@ export default function KanbanCardList({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        const isVisible = entries.some((entry) => entry.isIntersecting);
+        if (!isVisible) {
+          if (!isLoadingMoreRef.current) {
+            infiniteLoadRequestedRef.current = false;
+          }
+          return;
+        }
+
         if (
-          entries.some((entry) => entry.isIntersecting)
-          && !isLoadingMore
+          !isLoadingMoreRef.current
+          && !isLoadMoreFailedRef.current
           && !infiniteLoadRequestedRef.current
         ) {
           infiniteLoadRequestedRef.current = true;
@@ -155,7 +172,20 @@ export default function KanbanCardList({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [currentPage, hasMore, isLoadingMore, paginationMode]);
+  }, [hasMore, paginationMode]);
+
+  const canDragCard = (card: KanbanCardPayload): boolean => {
+    if (inFlightCardIds.has(String(card.id))) {
+      return false;
+    }
+    const canReorderThisCard = canReorder && card.allowed?.reorder !== false;
+    const allowedDestinations = card.allowed?.destinations;
+    const hasDestination = allowedDestinations
+      ? allowedDestinations.some((dest) => dest !== column.key)
+      : allColumns.length > 1 || allColumns.length === 0;
+    const canMoveThisCard = canMove && hasDestination;
+    return canReorderThisCard || canMoveThisCard;
+  };
 
   const handleListDragOver = (event: DragEvent<HTMLDivElement>): void => {
     if (!isValidDropTarget) {
@@ -325,7 +355,7 @@ export default function KanbanCardList({
       {hasCards ? (
         cards.map((card, index) => {
           const cardInFlight = inFlightCardIds.has(String(card.id));
-          const cardDraggable = (canMove || canReorder) && !cardInFlight;
+          const cardDraggable = canDragCard(card);
           const isCardDragging = String(activeDragCardId) === String(card.id);
 
           if (renderCard) {
@@ -369,7 +399,7 @@ export default function KanbanCardList({
               allColumns={allColumns}
               table={table}
               autoVisit={autoVisit}
-              draggable={canMove || canReorder}
+              draggable={cardDraggable}
               isDragging={isCardDragging}
               isDropTop={String(dropTargetCardId) === String(card.id) && dropPosition === 'top'}
               isDropBottom={String(dropTargetCardId) === String(card.id) && dropPosition === 'bottom'}
@@ -421,6 +451,19 @@ export default function KanbanCardList({
               <CommonIcon icon="heroicons:arrow-path" className="h-3 w-3 animate-spin" />
               {tableConfig.labels.loadingCards ?? 'Loading cards...'}
             </span>
+          ) : isLoadMoreFailed ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              data-test="kanban-load-more-retry"
+              onClick={() => {
+                infiniteLoadRequestedRef.current = true;
+                onLoadMore?.();
+              }}
+            >
+              <CommonIcon icon="heroicons:arrow-path" className="h-3 w-3" />
+              {tableConfig.labels.tryAgain ?? 'Try again'}
+            </button>
           ) : null}
         </div>
       ) : null}

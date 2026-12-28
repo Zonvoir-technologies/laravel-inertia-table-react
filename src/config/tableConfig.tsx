@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { twMerge } from 'tailwind-merge';
 
 export type TableIconProps = {
@@ -42,6 +42,14 @@ export type TableLabels = {
   exports: string;
   exportStarted: string;
   exportProcessing: string;
+  exportFailed: string;
+  firstPage: string;
+  previousPage: string;
+  nextPage: string;
+  lastPage: string;
+  filterComparator: string;
+  nullValue: string;
+  activeFiltersAria: string;
   filter: string;
   filters: string;
   hideFilters: string;
@@ -388,7 +396,7 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     // Kanban classes
     kanbanBoard: 'zt-kanban-board flex w-full gap-4 overflow-x-auto pb-4 pt-1 items-stretch overscroll-x-contain',
     kanbanColumn: 'zt-kanban-column flex min-w-80 flex-1 flex-col rounded-lg border border-slate-200 bg-slate-100 transition-colors',
-    kanbanColumnDragging: 'opacity-50 ring-2 ring-primary-500',
+    kanbanColumnDragging: 'opacity-50 ring-2 ring-[var(--zt-primary,#475569)]',
     kanbanColumnHeader: 'zt-kanban-column-header flex items-center justify-between px-3 py-2.5 font-semibold text-sm text-slate-800 border-b border-slate-200/60',
     kanbanColumnTitle: 'flex items-center gap-2 truncate',
     kanbanColumnCount: 'inline-flex items-center justify-center px-2 py-0.5 text-xs font-medium rounded-full bg-slate-200 text-slate-700',
@@ -396,8 +404,8 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     kanbanCardListDropTarget: 'bg-slate-200/60 rounded-md ring-2 ring-dashed ring-slate-400',
     kanbanCard: 'zt-kanban-card group relative flex flex-col rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm transition-colors duration-150 hover:border-slate-300 hover:shadow',
     kanbanCardDragging: 'opacity-40 scale-95 shadow-lg',
-    kanbanCardDropTop: 'border-t-2 border-primary-500',
-    kanbanCardDropBottom: 'border-b-2 border-primary-500',
+    kanbanCardDropTop: 'border-t-2 border-[var(--zt-primary,#475569)]',
+    kanbanCardDropBottom: 'border-b-2 border-[var(--zt-primary,#475569)]',
     kanbanEmptyState: 'zt-kanban-empty-state flex flex-col items-center justify-center p-6 text-center text-xs text-slate-400',
     kanbanLoadMoreButton: 'w-full py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white/60 hover:bg-white rounded-md border border-slate-200 transition-colors cursor-pointer',
     viewSwitcher: 'zt-view-switcher inline-flex h-9 items-center rounded-lg p-0.5 bg-slate-100 border border-slate-200',
@@ -421,6 +429,14 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     exports: 'Exports',
     exportStarted: 'Export started',
     exportProcessing: 'Your export is being processed.',
+    exportFailed: 'Export failed',
+    firstPage: 'First page',
+    previousPage: 'Previous page',
+    nextPage: 'Next page',
+    lastPage: 'Last page',
+    filterComparator: 'Filter comparator',
+    nullValue: 'Null value',
+    activeFiltersAria: 'Active filters',
     filter: 'Filter',
     filters: 'Filters',
     hideFilters: 'Hide filters',
@@ -625,24 +641,30 @@ const mergeIcons = (...iconSets: Array<Partial<TableIcons> | undefined>): TableI
 };
 
 const mergeConfiguration = (...configs: Array<TableConfiguration | undefined>): ResolvedTableConfiguration => {
-  const resolved = configs.reduce(
+  const darkMode = configs.reduce<ResolvedTableDarkMode>(
+    (current, config) => mergeDarkMode(current, config?.darkMode),
+    { ...defaultTableConfiguration.darkMode },
+  );
+
+  // Merge order: base defaults -> dark defaults (when enabled) -> global config -> provider/table config.
+  const baseClasses = darkMode.mode !== 'light'
+    ? mergeClasses(defaultTableConfiguration.classes, defaultDarkTableClasses)
+    : { ...defaultTableConfiguration.classes };
+
+  return configs.reduce(
     (configuration: ResolvedTableConfiguration, config: TableConfiguration | undefined): ResolvedTableConfiguration => ({
       icons: mergeIcons(configuration.icons, config?.icons),
       classes: mergeClasses(configuration.classes, config?.classes),
       labels: Object.assign({}, configuration.labels, config?.labels ?? {}),
-      darkMode: mergeDarkMode(configuration.darkMode, config?.darkMode),
+      darkMode,
     }),
     {
       icons: mergeIcons(defaultTableConfiguration.icons),
-      classes: { ...defaultTableConfiguration.classes },
+      classes: baseClasses,
       labels: { ...defaultTableConfiguration.labels },
-      darkMode: { ...defaultTableConfiguration.darkMode },
+      darkMode,
     }
   );
-
-  return resolved.darkMode.mode !== 'light'
-    ? { ...resolved, classes: mergeClasses(resolved.classes, defaultDarkTableClasses) }
-    : resolved;
 };
 
 let tableConfiguration: ResolvedTableConfiguration = mergeConfiguration();
@@ -721,37 +743,68 @@ export const tableLabel = (
   return typeof label === 'string' ? label : String(key);
 };
 
-const useSystemPrefersDark = (): boolean => {
-  const getInitial = useCallback((): boolean => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  }, []);
+const darkMediaListeners = new Set<() => void>();
+let darkMediaQuery: MediaQueryList | null = null;
+let darkMediaMatches: boolean | null = null;
 
-  const [prefersDark, setPrefersDark] = useState<boolean>(getInitial);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const updatePreference = (event: MediaQueryListEvent): void => {
-      setPrefersDark(event.matches);
-    };
-
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', updatePreference);
-      return () => mediaQuery.removeEventListener('change', updatePreference);
-    }
-
-    mediaQuery.addListener(updatePreference);
-    return () => mediaQuery.removeListener(updatePreference);
-  }, []);
-
-  return prefersDark;
+const getDarkMediaQuery = (): MediaQueryList | null => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return null;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)');
 };
+
+const handleDarkMediaChange = (event: MediaQueryListEvent): void => {
+  darkMediaMatches = event.matches;
+  darkMediaListeners.forEach((listener) => listener());
+};
+
+const subscribeSystemDark = (listener: () => void): (() => void) => {
+  const isFirst = darkMediaListeners.size === 0;
+  darkMediaListeners.add(listener);
+
+  if (isFirst) {
+    const mq = getDarkMediaQuery();
+    darkMediaQuery = mq;
+    darkMediaMatches = mq ? mq.matches : false;
+    if (mq) {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', handleDarkMediaChange);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(handleDarkMediaChange);
+      }
+    }
+  }
+
+  return () => {
+    darkMediaListeners.delete(listener);
+    if (darkMediaListeners.size === 0) {
+      const mq = darkMediaQuery;
+      if (mq) {
+        if (typeof mq.removeEventListener === 'function') {
+          mq.removeEventListener('change', handleDarkMediaChange);
+        } else if (typeof mq.removeListener === 'function') {
+          mq.removeListener(handleDarkMediaChange);
+        }
+      }
+      darkMediaQuery = null;
+      darkMediaMatches = null;
+    }
+  };
+};
+
+const getSystemDarkSnapshot = (): boolean => {
+  if (darkMediaMatches !== null) {
+    return darkMediaMatches;
+  }
+  const mq = getDarkMediaQuery();
+  return mq ? mq.matches : false;
+};
+
+const getSystemDarkServerSnapshot = (): boolean => false;
+
+const useSystemPrefersDark = (): boolean =>
+  useSyncExternalStore(subscribeSystemDark, getSystemDarkSnapshot, getSystemDarkServerSnapshot);
 
 export const useTableDarkMode = (configOverride?: { darkMode?: TableDarkMode | TableColorMode | boolean }) => {
   const tableConfig = useTableConfiguration();

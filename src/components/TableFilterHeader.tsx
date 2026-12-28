@@ -35,6 +35,8 @@ export type TableFilterHeaderProps = {
   value?: Record<string, FilterDraftState>;
   activeCount?: number;
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to filter visits. */
+  only?: string[];
   filterSlots?: FilterSlotsMap;
   onChange?: (value: Record<string, FilterDraftState>) => void;
   onApply?: () => void;
@@ -58,6 +60,7 @@ const TableFilterHeader = forwardRef<TableFilterHeaderRef, TableFilterHeaderProp
       value,
       activeCount,
       autoVisit = true,
+      only,
       filterSlots: filterSlotsProp,
       onChange,
       onApply,
@@ -77,6 +80,7 @@ const TableFilterHeader = forwardRef<TableFilterHeaderRef, TableFilterHeaderProp
       clearFilters: runClearFilters,
     } = useTableFilters(table, {
       autoVisit,
+      only,
       onFilterChange,
     });
 

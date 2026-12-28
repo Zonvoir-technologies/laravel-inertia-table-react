@@ -35,6 +35,67 @@ export const installTableTestHooks = (): void => {
   });
 };
 
+/**
+ * Simulates Inertia's single active visit rule: starting a new visit cancels the previous one.
+ */
+export const createInterruptingRouterMock = () => {
+  let activeCancel: (() => void) | null = null;
+  let activeFinish: (() => void) | null = null;
+  const calls: Array<{
+    url: string;
+    options: {
+      onSuccess?: () => void;
+      onError?: (errors: Record<string, string | string[]>) => void;
+      onCancel?: () => void;
+      onFinish?: () => void;
+      [key: string]: unknown;
+    };
+    cancelled: boolean;
+    resolve: () => void;
+    fail: (errors?: Record<string, string | string[]>) => void;
+  }> = [];
+
+  vi.mocked(router.visit).mockImplementation((url, rawOptions) => {
+    const options = (rawOptions ?? {}) as (typeof calls)[number]['options'];
+    if (activeCancel) {
+      const prevCancel = activeCancel;
+      const prevFinish = activeFinish;
+      activeCancel = null;
+      activeFinish = null;
+      const prevEntry = calls.at(-1);
+      if (prevEntry) prevEntry.cancelled = true;
+      prevCancel();
+      prevFinish?.();
+    }
+
+    const entry: (typeof calls)[number] = {
+      url: String(url),
+      options,
+      cancelled: false,
+      resolve: () => {
+        if (entry.cancelled) return;
+        activeCancel = null;
+        activeFinish = null;
+        options.onSuccess?.();
+        options.onFinish?.();
+      },
+      fail: (errors = { error: 'Request failed' }) => {
+        if (entry.cancelled) return;
+        activeCancel = null;
+        activeFinish = null;
+        options.onError?.(errors);
+        options.onFinish?.();
+      },
+    };
+
+    activeCancel = () => options.onCancel?.();
+    activeFinish = () => options.onFinish?.();
+    calls.push(entry);
+  });
+
+  return calls;
+};
+
 export const formDataEntries = (formData: FormData): Record<string, FormDataEntryValue> =>
   Object.fromEntries(Array.from(formData.entries()));
 

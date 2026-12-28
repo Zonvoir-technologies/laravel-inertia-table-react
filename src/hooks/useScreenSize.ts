@@ -88,7 +88,9 @@ const subscribeStore = (listener: () => void): (() => void) => {
   };
 };
 
+const serverSnapshot = { width: 1024, height: 768 };
 const getSnapshot = () => sharedDimensions;
+const getServerSnapshot = () => serverSnapshot;
 
 /**
  * Manually set the screen size (useful for unit tests or SSR emulation).
@@ -122,7 +124,7 @@ export const resetScreenSize = (): void => {
  * Hook that tracks window dimensions and provides responsive breakpoint utilities.
  */
 export function useScreenSize(options: UseScreenSizeOptions = {}): UseScreenSizeReturn {
-  const { width, height } = useSyncExternalStore(subscribeStore, getSnapshot, getSnapshot);
+  const { width, height } = useSyncExternalStore(subscribeStore, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
     setupSharedListener();

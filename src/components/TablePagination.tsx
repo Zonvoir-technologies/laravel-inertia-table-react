@@ -14,6 +14,7 @@ export type TablePaginationProps = {
 type PaginationButtonLink = {
   icon: TableIcon;
   label: string;
+  ariaLabel: string;
   url: string | null;
   active: boolean;
 };
@@ -42,10 +43,10 @@ export default function TablePagination({
     pagination.lastPageUrl ?? numberedLinks.at(numberedLinks.length - 1)?.url ?? null;
 
   const paginationLinks: PaginationButtonLink[] = [
-    { icon: 'firstPage', label: '&laquo;', url: onFirstPage ? null : firstPageUrl, active: false },
-    { icon: 'previousPage', label: '&lsaquo;', url: pagination.previousPageUrl, active: false },
-    { icon: 'nextPage', label: '&rsaquo;', url: pagination.nextPageUrl, active: false },
-    { icon: 'lastPage', label: '&raquo;', url: onLastPage ? null : lastPageUrl, active: false },
+    { icon: 'firstPage', label: '&laquo;', ariaLabel: tableConfig.labels.firstPage, url: onFirstPage ? null : firstPageUrl, active: false },
+    { icon: 'previousPage', label: '&lsaquo;', ariaLabel: tableConfig.labels.previousPage, url: pagination.previousPageUrl, active: false },
+    { icon: 'nextPage', label: '&rsaquo;', ariaLabel: tableConfig.labels.nextPage, url: pagination.nextPageUrl, active: false },
+    { icon: 'lastPage', label: '&raquo;', ariaLabel: tableConfig.labels.lastPage, url: onLastPage ? null : lastPageUrl, active: false },
   ];
 
   const selectedRowCount = selectedRows.size;
@@ -80,6 +81,8 @@ export default function TablePagination({
               key={`${link.label}-${link.url ?? 'disabled'}`}
               type="button"
               data-test="pagination-button"
+              aria-label={link.ariaLabel}
+              aria-current={link.active ? 'page' : undefined}
               className={[
                 tableConfig.classes.paginationButton,
                 link.active ? 'bg-slate-100 text-slate-950' : 'bg-white text-slate-700',

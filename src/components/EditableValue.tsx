@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import type {
 } from '../types/table';
 import { jsonRequestHeaders } from '../helpers/requestHeaders';
 import { safeImageUrl, sameOriginUrl } from '../helpers/safeUrl';
+import { columnKey } from '../helpers/tableHelpers';
 import CommonDatepicker from './Common/CommonDatepicker';
 import CommonDropdown from './Common/CommonDropdown';
 
@@ -36,6 +38,11 @@ export type EditableValueProps = {
   inlineInputClass?: string;
   autoVisit?: boolean;
   onInteraction?: (event: MouseEvent | KeyboardEvent) => void;
+  /**
+   * Called after a successful save when `autoVisit` is `false` (fetch mode).
+   * In the default `autoVisit: true` mode, Inertia reloads the page props directly
+   * and this callback is not invoked.
+   */
   onUpdated?: (payload: EditableValueUpdatedPayload) => void;
   onError?: (message: string) => void;
   children?: ReactNode | ((props: { row: TableRow; value: TableCellValue }) => ReactNode);
@@ -77,8 +84,9 @@ export default function EditableValue({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const savingRef = useRef(false);
   const shouldFocusPopoverRef = useRef(false);
+  const errorId = useId();
 
-  const columnAttr = column.attribute || column.key || column.name || '';
+  const columnAttr = columnKey(column);
   const editor: ColumnEditor | null = row._column_editing?.[columnAttr] ?? column.editor ?? null;
   const value = row[columnAttr] as TableCellValue;
   const displayRow: TableRow = useMemo(() => ({ ...row, [columnAttr]: value }), [columnAttr, row, value]);
@@ -460,11 +468,15 @@ export default function EditableValue({
               ref={inputRef}
               value={draft}
               type={editor?.type === 'number' ? 'number' : editor?.type === 'image-url' ? 'url' : 'text'}
-              className="w-auto max-w-full min-w-[1ch] appearance-none border-0 bg-transparent p-0 text-current [field-sizing:content] [font:inherit] [letter-spacing:inherit] [line-height:inherit] [text-align:inherit] outline-none disabled:cursor-wait disabled:opacity-60"
+              className={[
+                'w-auto max-w-full min-w-[1ch] appearance-none border-0 bg-transparent p-0 text-current [field-sizing:content] [font:inherit] [letter-spacing:inherit] [line-height:inherit] [text-align:inherit] outline-none disabled:cursor-wait disabled:opacity-60',
+                errorMessage ? 'ring-1 ring-red-500 rounded-xs' : '',
+              ].filter(Boolean).join(' ')}
               size={inlineInputSize}
               disabled={saving}
               aria-label={`Edit ${column.label}`}
               aria-invalid={errorMessage ? 'true' : undefined}
+              aria-describedby={errorMessage ? errorId : undefined}
               data-test="editable-input"
               onChange={(e) => {
                 setErrorMessage(null);
@@ -475,6 +487,16 @@ export default function EditableValue({
               }}
               onKeyDown={handleInlineKeydown}
             />
+            {errorMessage ? (
+              <p
+                id={errorId}
+                role="alert"
+                data-test="editable-error"
+                className="mt-0.5 text-xs font-normal text-red-600 dark:text-red-400"
+              >
+                {errorMessage}
+              </p>
+            ) : null}
           </span>
         )
       ) : interactive ? (
@@ -556,6 +578,16 @@ export default function EditableValue({
                     <div className="px-2.5 py-3 text-xs text-slate-400">No options found.</div>
                   ) : null}
                 </div>
+                {errorMessage ? (
+                  <p
+                    id={errorId}
+                    role="alert"
+                    data-test="editable-error"
+                    className="mt-1 px-2 text-xs text-red-600 dark:text-red-400"
+                  >
+                    {errorMessage}
+                  </p>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-2 p-3" data-test="editable-input-popover">
@@ -571,6 +603,7 @@ export default function EditableValue({
                     ].join(' ')}
                     disabled={saving}
                     aria-invalid={errorMessage ? 'true' : undefined}
+                    aria-describedby={errorMessage ? errorId : undefined}
                     data-test="editable-textarea"
                     onChange={(e) => {
                       setErrorMessage(null);
@@ -591,6 +624,7 @@ export default function EditableValue({
                     ].join(' ')}
                     disabled={saving}
                     aria-invalid={errorMessage ? 'true' : undefined}
+                    aria-describedby={errorMessage ? errorId : undefined}
                     data-test="editable-input"
                     onChange={(e) => {
                       setErrorMessage(null);
@@ -603,6 +637,16 @@ export default function EditableValue({
                     onKeyDown={(e) => handleInputKeydown(e, close)}
                   />
                 )}
+                {errorMessage ? (
+                  <p
+                    id={errorId}
+                    role="alert"
+                    data-test="editable-error"
+                    className="text-xs text-red-600 dark:text-red-400"
+                  >
+                    {errorMessage}
+                  </p>
+                ) : null}
                 <div className="flex justify-end">
                   <button
                     type="button"

@@ -33,6 +33,8 @@ export interface KanbanBoardProps {
   kanban: KanbanPayload;
   table?: TableDefinition;
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to board visits. */
+  only?: string[];
   renderColumn?: (props: { column: KanbanColumnPayload }) => ReactNode;
   renderHeader?: (props: { column: KanbanColumnPayload }) => ReactNode;
   renderCard?: (props: KanbanCardSlotProps) => ReactNode;
@@ -70,6 +72,7 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
     kanban,
     table,
     autoVisit = true,
+    only,
     renderColumn,
     renderHeader,
     renderCard,
@@ -100,20 +103,83 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
     });
   }, [kanban, table]);
 
-  const kanbanDatasetKey = useMemo((): string => {
+  const kanbanDatasetKey = ((): string => {
     const url = new URL(currentUrl(), typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
     const columnsQueryBase = kanban.queryString?.columns ?? 'kanban[columns]';
     for (const key of [...url.searchParams.keys()]) {
       if (key.startsWith(`${columnsQueryBase}[`)) url.searchParams.delete(key);
     }
     return url.searchParams.toString();
-  }, [kanban.queryString?.columns]);
+  })();
 
   const [loadingColumns, setLoadingColumns] = useState<Set<string>>(() => new Set());
+  const [failedColumns, setFailedColumns] = useState<Set<string>>(() => new Set());
+  const loadQueueRef = useRef<Array<{ column: string; page: number }>>([]);
+  const activeLoadRef = useRef<{ column: string; page: number } | null>(null);
+  const columnsQueryBaseRef = useRef<string>(kanban.queryString?.columns ?? 'kanban[columns]');
+  const onlyRef = useRef<string[] | undefined>(only);
   const [activeDragCardId, setActiveDragCardId] = useState<string | number | null>(null);
   const [activeDragSourceColumn, setActiveDragSourceColumn] = useState<string | null>(null);
   const [activeDragCard, setActiveDragCard] = useState<KanbanCardPayload | null>(null);
   const [activeDragColumnKey, setActiveDragColumnKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    columnsQueryBaseRef.current = kanban.queryString?.columns ?? 'kanban[columns]';
+  }, [kanban.queryString?.columns]);
+
+  useEffect(() => {
+    onlyRef.current = only;
+  }, [only]);
+
+  const loadNextRef = useRef<() => void>(() => undefined);
+
+  const loadNext = useCallback((): void => {
+    if (activeLoadRef.current) {
+      return;
+    }
+
+    const request = loadQueueRef.current.shift();
+    if (!request) {
+      return;
+    }
+
+    activeLoadRef.current = request;
+    let succeeded = false;
+
+    const url = new URL(currentUrl(), typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
+    url.searchParams.set(`${columnsQueryBaseRef.current}[${request.column}][page]`, String(request.page));
+
+    visitUrl(`${url.pathname}${url.search}`, {
+      preserveState: true,
+      preserveScroll: true,
+      preserveUrl: true,
+      ...(onlyRef.current?.length ? { only: onlyRef.current } : {}),
+      onSuccess: () => {
+        succeeded = true;
+      },
+      onFinish: () => {
+        activeLoadRef.current = null;
+        setLoadingColumns((prev) => {
+          if (!prev.has(request.column)) return prev;
+          const next = new Set(prev);
+          next.delete(request.column);
+          return next;
+        });
+        if (!succeeded) {
+          setFailedColumns((prev) => {
+            const next = new Set(prev);
+            next.add(request.column);
+            return next;
+          });
+        }
+        loadNextRef.current();
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    loadNextRef.current = loadNext;
+  }, [loadNext]);
 
   const queueHistorySync = useCallback(
     (nextColumns: KanbanColumnPayload[]): Promise<void> => {
@@ -134,35 +200,46 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
         return;
       }
 
+      setFailedColumns((prev) => {
+        if (!prev.has(payload.column)) return prev;
+        const next = new Set(prev);
+        next.delete(payload.column);
+        return next;
+      });
+
+      const alreadyActive = activeLoadRef.current?.column === payload.column
+        && activeLoadRef.current?.page === payload.page;
+      const alreadyQueued = loadQueueRef.current.some(
+        (item) => item.column === payload.column && item.page === payload.page,
+      );
+
+      if (alreadyActive || alreadyQueued) {
+        return;
+      }
+
       setLoadingColumns((prev) => {
         const next = new Set(prev);
         next.add(payload.column);
         return next;
       });
 
-      const url = new URL(currentUrl(), typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
-      const columnsQueryBase = kanban.queryString?.columns ?? 'kanban[columns]';
-      url.searchParams.set(`${columnsQueryBase}[${payload.column}][page]`, String(payload.page));
-
-      visitUrl(`${url.pathname}${url.search}`, {
-        preserveState: true,
-        preserveScroll: true,
-        preserveUrl: true,
-        onFinish: () => {
-          setLoadingColumns((prev) => {
-            if (!prev.has(payload.column)) return prev;
-            const next = new Set(prev);
-            next.delete(payload.column);
-            return next;
-          });
-        },
-      });
+      loadQueueRef.current.push(payload);
+      loadNext();
     },
-    [autoVisit, kanban.queryString?.columns, onLoadMore],
+    [autoVisit, loadNext, onLoadMore],
   );
 
   useEffect(() => {
-    setLoadingColumns(new Set());
+    setLoadingColumns(() => {
+      const next = new Set<string>();
+      if (activeLoadRef.current) {
+        next.add(activeLoadRef.current.column);
+      }
+      for (const item of loadQueueRef.current) {
+        next.add(item.column);
+      }
+      return next;
+    });
   }, [kanban]);
 
   const kanbanApi = useKanban(kanban, {
@@ -384,6 +461,7 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
               inFlightCardIds={inFlightCardIds}
               isDraggingColumn={activeDragColumnKey === column.key}
               isLoadingMore={loadingColumns.has(column.key)}
+              isLoadMoreFailed={failedColumns.has(column.key)}
               paginationMode={kanban.paginationMode ?? 'infinite'}
               autoVisit={autoVisit}
               renderHeader={renderHeader}

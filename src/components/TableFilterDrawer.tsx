@@ -25,6 +25,8 @@ export type TableFilterDrawerProps = {
   value?: Record<string, FilterDraftState>;
   activeCount?: number;
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to filter visits. */
+  only?: string[];
   teleport?: boolean;
   filterSlots?: FilterSlotsMap;
   onOpenChange?: (val: boolean) => void;
@@ -42,6 +44,7 @@ export default function TableFilterDrawer({
   value,
   activeCount,
   autoVisit = true,
+  only,
   teleport = true,
   filterSlots: filterSlotsProp,
   onOpenChange,
@@ -63,6 +66,7 @@ export default function TableFilterDrawer({
     clearFilters: runClearFilters,
   } = useTableFilters(table, {
     autoVisit,
+    only,
     onFilterChange,
   });
 

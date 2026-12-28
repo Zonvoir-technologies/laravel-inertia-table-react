@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTableConfiguration } from '../../config/tableConfig';
 import type {
   CardColumnUpdatedPayload,
@@ -18,6 +18,7 @@ import CellValue from '../CellValue';
 import EditableValue from '../EditableValue';
 import KanbanCardMovementMenu from './KanbanCardMovementMenu';
 import { safeImageUrl } from '../../helpers/safeUrl';
+import { columnKey } from '../../helpers/tableHelpers';
 
 export interface KanbanCardProps {
   card: KanbanCardPayload;
@@ -58,8 +59,6 @@ const unsafeRowKeys = new Set([
 ]);
 
 const safeAttribute = (value: string): string | null => (value && !unsafeRowKeys.has(value) ? value : null);
-
-const columnKey = (column: TableColumn): string => column.attribute || column.key || column.name || '';
 
 const fallbackColumn = (key: string): TableColumn => ({
   attribute: key,
@@ -113,6 +112,15 @@ export default function KanbanCard({
   const tableConfig = useTableConfiguration();
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const wasDraggedRef = useRef(false);
+  const dragResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (dragResetTimerRef.current !== null) {
+        window.clearTimeout(dragResetTimerRef.current);
+      }
+    };
+  }, []);
 
   const safeAvatarUrl = useMemo(
     (): string | null => safeImageUrl(card.avatar == null ? null : String(card.avatar)),
@@ -246,6 +254,13 @@ export default function KanbanCard({
 
   const handleDragEnd = (event: DragEvent<HTMLDivElement>): void => {
     onDragEnd?.(event);
+    if (dragResetTimerRef.current !== null) {
+      window.clearTimeout(dragResetTimerRef.current);
+    }
+    dragResetTimerRef.current = window.setTimeout(() => {
+      dragResetTimerRef.current = null;
+      wasDraggedRef.current = false;
+    }, 0);
   };
 
   const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
@@ -303,7 +318,7 @@ export default function KanbanCard({
         isDropTop ? tableConfig.classes.kanbanCardDropTop : '',
         isDropBottom ? tableConfig.classes.kanbanCardDropBottom : '',
         isInFlight ? 'opacity-60 pointer-events-none' : '',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zt-primary,#475569)]',
       ]
         .filter(Boolean)
         .join(' ')}

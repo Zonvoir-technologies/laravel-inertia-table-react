@@ -5,6 +5,7 @@ import { dispatchCustomAction, useCustomActionHandler, useTableContext } from '.
 import type { ButtonVariants, TableAction, TableMetaValue, TableDefinition, TableRow, TableRowKey } from '../types/table';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
+import { isModifiedClick } from '../helpers/tableHelpers';
 import CommonButton from './Common/CommonButton';
 import TableActionConfirmDialog, { type TableActionConfirmDialogRef } from './TableActionConfirmDialog';
 import CommonDropdown from './Common/CommonDropdown';
@@ -151,6 +152,10 @@ export default function TableActions({
 
   const execute = (action: TableAction, event: MouseEvent): void => {
     event.stopPropagation();
+
+    if (action.url?.url && isModifiedClick(event)) {
+      return;
+    }
 
     if (isDisabled(action)) {
       event.preventDefault();

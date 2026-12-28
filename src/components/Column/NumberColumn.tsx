@@ -68,7 +68,7 @@ export default function NumberColumn({ column, row }: NumberColumnProps) {
     const unsignedValue: string = isNegative ? fixedValue.slice(1) : fixedValue;
     const [integerValue = '0', decimalValue] = unsignedValue.split('.');
     const thousandsSeparator: string = stringMeta('thousandsSeparator', '');
-    const decimalSeparator: string = stringMeta('decimalSeparator', '');
+    const decimalSeparator: string = stringMeta('decimalSeparator') || '.';
     const prefix: string = stringMeta('prefix');
     const suffix: string = stringMeta('suffix');
     const groupedInteger: string = groupInteger(integerValue, thousandsSeparator);

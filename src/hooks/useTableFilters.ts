@@ -131,6 +131,8 @@ export type ExtensibleTable<T extends TableRow = TableRow> = TableFilterSource<T
 
 export interface UseTableFiltersOptions {
   autoVisit?: boolean;
+  /** Optional Inertia partial reload prop keys passed to filter visits. */
+  only?: string[];
   onFilterChange?: (filters: ActiveFilterState[]) => void;
 }
 
@@ -373,10 +375,12 @@ export function useTableFilters(
     if (shouldAutoVisit) {
       const target = `${currentUrl.pathname}${currentUrl.search}`;
       if (typeof router !== 'undefined' && typeof router.visit === 'function') {
+        const only = optionsRef.current?.only;
         router.visit(target, {
           preserveState: true,
           preserveScroll: true,
           replace: false,
+          ...(only?.length ? { only } : {}),
         });
       }
     }

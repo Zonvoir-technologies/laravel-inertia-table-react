@@ -27,11 +27,13 @@ export type TableHeaderProps = {
   onStick?: (column: TableColumn) => void;
   onHide?: (column: TableColumn) => void;
   onReorder?: (columns: string[]) => void;
+  onPersistError?: (order: string[]) => void;
 };
 
 export default function TableHeader({
   columns,
   allColumns,
+  sorting,
   sticky = false,
   stickyOffsets,
   stickySides,
@@ -46,6 +48,7 @@ export default function TableHeader({
   onStick,
   onHide,
   onReorder,
+  onPersistError,
 }: TableHeaderProps) {
   const tableConfig = useTableConfiguration();
 
@@ -185,12 +188,23 @@ export default function TableHeader({
       }
     }
 
-    onReorder?.(finalOrder);
-    if (tableApi && typeof tableApi.reorderColumns === 'function') {
-      tableApi.reorderColumns(finalOrder);
-    }
+    const previousOrder = (allColumns && allColumns.length > 0 ? allColumns : columns).map((c) => c.attribute);
+    const applyOrder = (order: string[]): void => {
+      if (onReorder) {
+        onReorder(order);
+      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
+        tableApi.reorderColumns(order);
+      }
+    };
 
-    void persistColumnOrder(finalOrder);
+    applyOrder(finalOrder);
+
+    void persistColumnOrder(finalOrder).then((saved) => {
+      if (!saved && table && (table.name || table.meta?.table)) {
+        applyOrder(previousOrder);
+        onPersistError?.(finalOrder);
+      }
+    });
     onDragEnd();
   };
 
@@ -234,6 +248,14 @@ export default function TableHeader({
               : '',
           ].filter(Boolean).join(' ');
 
+          const ariaSort: 'ascending' | 'descending' | 'none' | undefined = column.sortable
+            ? sorting.column === column.attribute && sorting.direction === 'asc'
+              ? 'ascending'
+              : sorting.column === column.attribute && sorting.direction === 'desc'
+                ? 'descending'
+                : 'none'
+            : undefined;
+
           return (
             <TableCell
               key={column.attribute}
@@ -241,6 +263,7 @@ export default function TableHeader({
               column={column}
               stickyOffset={stickyOffsets[column.attribute]}
               stickySide={stickySides[column.attribute]}
+              ariaSort={ariaSort}
               draggable={canReorder ? true : undefined}
               className={dragClasses}
               onDragStart={canReorder ? (e) => onDragStart(e, column) : undefined}

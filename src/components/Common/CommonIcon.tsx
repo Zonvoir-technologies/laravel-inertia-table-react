@@ -8,6 +8,13 @@ export type CommonIconProps = {
   'data-icon'?: string;
 };
 
+/**
+ * Renders an icon from table configuration.
+ *
+ * String icon names (such as the default `heroicons:*` icons) are fetched at runtime
+ * via Iconify (`https://api.iconify.design`). To avoid external network requests or
+ * satisfy strict CSP rules, supply React icon components via `configureTable({ icons })`.
+ */
 export default function CommonIcon({
   icon,
   className,

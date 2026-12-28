@@ -39,10 +39,13 @@ describe('useActions', () => {
 
   it('finishes custom actions when an async handler rejects', async () => {
     const onExecuted = vi.fn();
+    const onError = vi.fn();
+    const failure = new Error('Request failed');
     const { result } = renderHook(() =>
       useActions(table, {
-        onCustomAction: async () => Promise.reject(new Error('Request failed')),
+        onCustomAction: async () => Promise.reject(failure),
         onExecuted,
+        onError,
       }),
     );
     const action: TableAction = { key: 'preview', type: 'custom', label: 'Preview' };
@@ -54,7 +57,8 @@ describe('useActions', () => {
     });
 
     expect(result.current.isPerformingAction).toBe(false);
-    expect(onExecuted).toHaveBeenCalledOnce();
+    expect(onExecuted).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith({ action, error: failure });
   });
 
   it('selects selectable rows and clears internal selection', () => {

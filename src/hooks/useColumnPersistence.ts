@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { jsonRequestHeaders } from '../helpers/requestHeaders';
+import { sameOriginUrl } from '../helpers/safeUrl';
+import { columnKey } from '../helpers/tableHelpers';
 import type { TableColumn, TableDefinition, TableResource } from '../types/table';
 
 export interface UseColumnPersistenceOptions {
@@ -15,46 +18,76 @@ export interface UseColumnPersistenceReturn {
   resetColumnOrder: () => Promise<boolean>;
 }
 
-const xsrfToken = (): string | null => {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-
-  const cookie: string | undefined = document.cookie
-    .split('; ')
-    .find((value: string): boolean => value.startsWith('XSRF-TOKEN='));
-
-  if (!cookie) {
-    return null;
-  }
-
-  try {
-    return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
-  } catch {
-    return null;
-  }
-};
-
-const xsrfHeaders = (): Record<string, string> => {
-  const token: string | null = xsrfToken();
-
-  return token ? { 'X-XSRF-TOKEN': token } : {};
-};
-
+/**
+ * Persists and resets reordered table columns via same-origin JSON requests.
+ *
+ * Debounces saves and flushes any pending order update when the component unmounts.
+ * Superseded calls resolve to `false` so callers never hang indefinitely.
+ */
 export function useColumnPersistence(
   options: UseColumnPersistenceOptions = {}
 ): UseColumnPersistenceReturn {
   const [isSaving, setIsSaving] = useState(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSaveRef = useRef<{
+    tableName: string;
+    endpoint: string;
+    columnKeys: string[];
+    resolve: (saved: boolean) => void;
+  } | null>(null);
+  const mountedRef = useRef(true);
   const debounceMs = options.debounceMs ?? 300;
 
+  const sendSave = useCallback(async (
+    endpoint: string,
+    tableName: string,
+    columnKeys: string[],
+  ): Promise<boolean> => {
+    const safeEndpoint = sameOriginUrl(endpoint);
+    if (!safeEndpoint) {
+      return false;
+    }
+
+    if (mountedRef.current) {
+      setIsSaving(true);
+    }
+
+    try {
+      const response = await fetch(safeEndpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: jsonRequestHeaders(),
+        body: JSON.stringify({
+          table: tableName,
+          columns: columnKeys,
+        }),
+      });
+
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      if (mountedRef.current) {
+        setIsSaving(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      const pending = pendingSaveRef.current;
+      pendingSaveRef.current = null;
+      if (pending) {
+        void sendSave(pending.endpoint, pending.tableName, pending.columnKeys).then(pending.resolve);
       }
     };
-  }, []);
+  }, [sendSave]);
 
   const resolveTableName = useCallback((): string => {
     if (options.tableName) {
@@ -103,44 +136,35 @@ export function useColumnPersistence(
     }
 
     const columnKeys: string[] = columns.map((col: string | TableColumn): string =>
-      typeof col === 'string' ? col : (col.attribute ?? col.key ?? col.name ?? '')
+      columnKey(col)
     ).filter(Boolean);
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
 
+    if (pendingSaveRef.current) {
+      pendingSaveRef.current.resolve(false);
+      pendingSaveRef.current = null;
+    }
+
+    const endpoint = resolveEndpoint(false);
+
     return new Promise<boolean>((resolve) => {
-      debounceTimerRef.current = setTimeout(async () => {
-        setIsSaving(true);
-        try {
-          const endpoint = resolveEndpoint(false);
-          const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...xsrfHeaders(),
-          };
-
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers,
-            body: JSON.stringify({
-              table: tableName,
-              columns: columnKeys,
-            }),
-          });
-
-          resolve(response.ok);
-        } catch {
+      pendingSaveRef.current = { tableName, endpoint, columnKeys, resolve };
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        const current = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        if (!current) {
           resolve(false);
-        } finally {
-          setIsSaving(false);
+          return;
         }
+        void sendSave(current.endpoint, current.tableName, current.columnKeys).then(current.resolve);
       }, debounceMs);
     });
-  }, [debounceMs, resolveEndpoint, resolveTableName]);
+  }, [debounceMs, resolveEndpoint, resolveTableName, sendSave]);
 
   const resetColumnOrder = useCallback(async (): Promise<boolean> => {
     const tableName = resolveTableName();
@@ -150,22 +174,25 @@ export function useColumnPersistence(
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    if (pendingSaveRef.current) {
+      pendingSaveRef.current.resolve(false);
+      pendingSaveRef.current = null;
+    }
+
+    const endpoint = sameOriginUrl(resolveEndpoint(true));
+    if (!endpoint) {
+      return false;
     }
 
     setIsSaving(true);
     try {
-      const endpoint = resolveEndpoint(true);
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        ...xsrfHeaders(),
-      };
-
       const response = await fetch(endpoint, {
         method: 'DELETE',
         credentials: 'same-origin',
-        headers,
+        headers: jsonRequestHeaders(),
         body: JSON.stringify({
           table: tableName,
         }),

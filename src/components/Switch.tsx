@@ -8,6 +8,7 @@ export interface SwitchProps {
   size?: SwitchSize;
   color?: string;
   ariaLabel?: string;
+  tabIndex?: number;
   onChange?: (checked: boolean) => void;
 }
 
@@ -38,6 +39,7 @@ export default function Switch({
   size = 'md',
   color = 'primary',
   ariaLabel,
+  tabIndex,
   onChange,
 }: SwitchProps) {
   const switchTrackClasses = useMemo((): string => {
@@ -91,6 +93,7 @@ export default function Switch({
       disabled={disabled}
       aria-checked={checked}
       aria-label={ariaLabel}
+      tabIndex={tabIndex}
       data-state={checked ? 'checked' : 'unchecked'}
       className={[
         'cursor-pointer inline-flex shrink-0 items-center rounded-full transition-all duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-50',

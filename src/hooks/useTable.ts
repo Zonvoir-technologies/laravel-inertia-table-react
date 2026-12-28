@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeTable } from '../helpers/normalizeTable';
+import { isTableDefinition } from '../helpers/tableHelpers';
 import type {
   TableColumn,
   TableDefinition,
@@ -40,18 +41,9 @@ export type TableApi<T extends TableRow = TableRow> = {
   setColumnSticky: (attribute: string, sticky: boolean) => void;
   toggleColumnSticky: (attribute: string) => void;
   reorderColumns: (order: string[]) => void;
+  /** Clears any pending local search lock once the matching visit finishes. */
+  clearPendingSearch: (value?: string) => void;
 };
-
-function isTableDefinition<T extends TableRow>(
-  table: TableResource<T> | TableDefinition<T>
-): table is TableDefinition<T> {
-  return (
-    Array.isArray((table as TableDefinition<T>).rows) &&
-    Array.isArray((table as TableDefinition<T>).columns) &&
-    typeof (table as TableDefinition<T>).pagination === 'object' &&
-    typeof (table as TableDefinition<T>).sorting === 'object'
-  );
-}
 
 type DeepEqualValue = object | string | number | boolean | bigint | symbol | null | undefined;
 type DeepEqualRecord = Record<string, DeepEqualValue>;
@@ -134,6 +126,13 @@ function buildStateFromTable<T extends TableRow>(
   };
 }
 
+/**
+ * Headless React state manager for a normalized table payload.
+ *
+ * Copies the server payload into local state and exposes stable mutators.
+ * URL synchronization is handled by `<Table />` rather than this hook.
+ * Pending local search updates are preserved while earlier server responses arrive.
+ */
 export function useTable<T extends TableRow = TableRow>(
   table: TableDefinition<T>
 ): TableApi<T>;
@@ -145,7 +144,11 @@ export function useTable<T extends TableRow = TableRow>(
 ): TableApi<T> {
   const columnVisibilityOverridesRef = useRef<Record<string, boolean>>({});
   const loadingRef = useRef<boolean>(false);
+  const pendingSearchRef = useRef<string | null>(null);
   const prevTableRef = useRef<TableResource<T> | TableDefinition<T>>(table);
+  const prevStateColumnsRef = useRef<TableDefinition<T>['state']['columns']>(
+    isTableDefinition(table) ? table.state.columns : undefined,
+  );
 
   const [state, setState] = useState<TableState<T>>(() =>
     buildStateFromTable(table, {}, false)
@@ -160,11 +163,29 @@ export function useTable<T extends TableRow = TableRow>(
   useEffect(() => {
     if (!deepEqual(prevTableRef.current, table)) {
       prevTableRef.current = table;
+      const incomingStateColumns = isTableDefinition(table) ? table.state.columns : undefined;
+      if (!deepEqual(prevStateColumnsRef.current as DeepEqualValue, incomingStateColumns as DeepEqualValue)) {
+        prevStateColumnsRef.current = incomingStateColumns;
+        columnVisibilityOverridesRef.current = {};
+      }
       const nextState = buildStateFromTable(table, columnVisibilityOverridesRef.current, loadingRef.current);
+      if (pendingSearchRef.current !== null) {
+        if (nextState.search === pendingSearchRef.current) {
+          pendingSearchRef.current = null;
+        } else {
+          nextState.search = pendingSearchRef.current;
+        }
+      }
       stateRef.current = nextState;
       setState(nextState);
     }
   }, [table]);
+
+  const clearPendingSearch = useCallback((value?: string): void => {
+    if (value === undefined || pendingSearchRef.current === value) {
+      pendingSearchRef.current = null;
+    }
+  }, []);
 
   const setLoading = useCallback((isLoading: boolean): void => {
     loadingRef.current = isLoading;
@@ -177,6 +198,7 @@ export function useTable<T extends TableRow = TableRow>(
   }, []);
 
   const setSearch = useCallback((value: string): void => {
+    pendingSearchRef.current = value;
     setState((prev) => {
       const next = { ...prev, search: value };
       stateRef.current = next;
@@ -341,7 +363,7 @@ export function useTable<T extends TableRow = TableRow>(
     [state.columns]
   );
 
-  return {
+  return useMemo<TableApi<T>>(() => ({
     state,
     rows: state.rows,
     columns: state.columns,
@@ -361,6 +383,23 @@ export function useTable<T extends TableRow = TableRow>(
     isColumnSticky,
     setColumnSticky,
     toggleColumnSticky,
-    reorderColumns
-  };
+    reorderColumns,
+    clearPendingSearch,
+  }), [
+    clearPendingSearch,
+    hideableColumns,
+    isColumnSticky,
+    isColumnVisible,
+    reorderColumns,
+    setColumnSticky,
+    setColumnVisibility,
+    setLoading,
+    setPerPage,
+    setSearch,
+    setSort,
+    state,
+    toggleColumnSticky,
+    toggleColumnVisibility,
+    visibleColumns,
+  ]);
 }

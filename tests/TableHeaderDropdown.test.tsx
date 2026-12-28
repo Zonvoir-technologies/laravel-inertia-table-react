@@ -33,7 +33,7 @@ describe('TableHeaderDropdown', () => {
       />,
     );
 
-    const trigger = container.querySelector('[role="button"]')!;
+    const trigger = container.querySelector('button')!;
 
     fireEvent.click(trigger);
     fireEvent.click(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')[0]);

@@ -1,4 +1,5 @@
 import CommonSelect from '../Common/CommonSelect';
+import { useTableConfiguration } from '../../config/tableConfig';
 import { useFilterField } from './useFilterField';
 import type { FilterDefinition, FilterDraftState } from '../../hooks/useTableFilters';
 
@@ -17,6 +18,7 @@ export default function TextFilter({
   onChange,
   onEnter,
 }: TextFilterProps) {
+  const tableConfig = useTableConfiguration();
   const {
     comparator,
     count,
@@ -67,7 +69,7 @@ export default function TextFilter({
               className={clearButtonClass}
               onClick={() => onChange?.(null)}
             >
-              Clear
+              {tableConfig.labels.clear}
             </button>
           ) : null}
         </div>
@@ -78,7 +80,7 @@ export default function TextFilter({
           followTableTheme
           value={comparator}
           options={definition.comparators}
-          ariaLabel="Filter comparator"
+          ariaLabel={tableConfig.labels.filterComparator}
           compact={compact}
           onChange={changeComparator}
         />
@@ -91,7 +93,7 @@ export default function TextFilter({
               aria-label={`${definition.label} is null`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
-            Null value
+            {tableConfig.labels.nullValue}
           </label>
         ) : null}
 

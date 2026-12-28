@@ -132,6 +132,6 @@ describe('TableHeader column reordering', () => {
     fireEvent.drop(ths[2]);
 
     expect(onReorder).toHaveBeenCalledWith(['name', 'status', 'id']);
-    expect(reorderMock).toHaveBeenCalledWith(['name', 'status', 'id']);
+    expect(reorderMock).not.toHaveBeenCalled();
   });
 });

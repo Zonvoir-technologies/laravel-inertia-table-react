@@ -1,15 +1,29 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { Page, PageProps, RequestPayload } from '@inertiajs/core';
 import type { TableDefinition, TableExport, TableMeta, TableMetaValue, TableRowKey, TableState } from '../types/table';
 import { useTableContext } from '../hooks/useTableContext';
+import { xsrfHeaders } from '../helpers/requestHeaders';
+import { sameOriginUrl } from '../helpers/safeUrl';
 import CommonButton from './Common/CommonButton';
 import CommonDropdown from './Common/CommonDropdown';
 import CommonAlert from './Common/CommonAlert';
 import { useTableConfiguration } from '../config/tableConfig';
 
-export type ExportExecutionPayload = { export: TableExport; response?: Response | Page<ExportPageProps> | null };
 type ExportAlertPayload = { title?: string | null; message?: string | null };
+type ExportPageProps = {
+  flash?: {
+    table_export_dialog?: ExportAlertPayload;
+    table_export?: ExportAlertPayload;
+  };
+  table_export_dialog?: ExportAlertPayload;
+  table_export?: ExportAlertPayload;
+  [key: string]: unknown;
+};
+type ExportPage = {
+  props: ExportPageProps;
+};
+
+export type ExportExecutionPayload = { export: TableExport; response?: Response | ExportPage | null };
 type ExportRequestPayload = {
   table: TableMetaValue;
   export: string;
@@ -19,47 +33,14 @@ type ExportRequestPayload = {
 };
 type FormFieldSerializable = TableMetaValue | TableState | TableRowKey[] | TableMeta | NonNullable<TableExport['data']>;
 
-interface ExportPageProps extends PageProps {
-  flash?: {
-    table_export_dialog?: ExportAlertPayload;
-    table_export?: ExportAlertPayload;
-  };
-  table_export_dialog?: ExportAlertPayload;
-  table_export?: ExportAlertPayload;
-}
-
 export interface TableExportsProps {
   exports: TableExport[];
   selectedKeys?: TableRowKey[];
   state?: TableState;
   onExecuted?: (payload: ExportExecutionPayload) => void;
+  /** Called when a download or visit export fails. */
+  onError?: (message: string, exportAction: TableExport) => void;
 }
-
-const xsrfToken = (): string | null => {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-
-  const cookie: string | undefined = document.cookie
-    .split('; ')
-    .find((value: string): boolean => value.startsWith('XSRF-TOKEN='));
-
-  if (!cookie) {
-    return null;
-  }
-
-  try {
-    return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
-  } catch {
-    return null;
-  }
-};
-
-const xsrfHeaders = (): Record<string, string> => {
-  const token: string | null = xsrfToken();
-
-  return token ? { 'X-XSRF-TOKEN': token } : {};
-};
 
 const appendFormData = (formData: FormData, name: string, value: FormFieldSerializable): void => {
   if (value === null || typeof value === 'undefined') {
@@ -93,7 +74,15 @@ const filenameFromResponse = (response: Response, fallback: string): string => {
   const disposition: string | null = response.headers.get('content-disposition');
   const match: RegExpMatchArray | null = disposition?.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i) ?? null;
 
-  return match?.[1] ? decodeURIComponent(match[1]) : fallback;
+  if (!match?.[1]) {
+    return fallback;
+  }
+
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return fallback;
+  }
 };
 
 const downloadBlob = (blob: Blob, filename: string): void => {
@@ -108,7 +97,7 @@ const downloadBlob = (blob: Blob, filename: string): void => {
   URL.revokeObjectURL(url);
 };
 
-const exportAlertPayloadFromPage = (page: Page<ExportPageProps>): ExportAlertPayload | null =>
+const exportAlertPayloadFromPage = (page: ExportPage): ExportAlertPayload | null =>
   page.props.flash?.table_export_dialog
   ?? page.props.flash?.table_export
   ?? page.props.table_export_dialog
@@ -120,6 +109,7 @@ export default function TableExports({
   selectedKeys = [],
   state = {},
   onExecuted,
+  onError,
 }: TableExportsProps) {
   const tableConfig = useTableConfiguration();
   const [loadingExport, setLoadingExport] = useState<string | null>(null);
@@ -173,9 +163,17 @@ export default function TableExports({
       return;
     }
 
-    const endpoint: string | null = exportEndpoint(exportAction);
+    const rawEndpoint: string | null = exportEndpoint(exportAction);
 
+    if (!rawEndpoint) {
+      return;
+    }
+
+    const endpoint = sameOriginUrl(rawEndpoint);
     if (!endpoint) {
+      const message = 'Export endpoint must use the current origin.';
+      showExportAlert({ title: tableConfig.labels.exportFailed ?? 'Export failed', message });
+      onError?.(message, exportAction);
       return;
     }
 
@@ -195,6 +193,10 @@ export default function TableExports({
 
       downloadBlob(await response.blob(), filenameFromResponse(response, `${exportAction.key}.xlsx`));
       onExecuted?.({ export: exportAction });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to complete export.';
+      showExportAlert({ title: tableConfig.labels.exportFailed ?? 'Export failed', message });
+      onError?.(message, exportAction);
     } finally {
       setLoadingExport(null);
     }
@@ -212,22 +214,30 @@ export default function TableExports({
       return;
     }
 
-    const endpoint: string | null = exportEndpoint(exportAction);
+    const rawEndpoint: string | null = exportEndpoint(exportAction);
 
-    if (!endpoint) {
+    if (!rawEndpoint) {
       onExecuted?.({ export: exportAction });
+      return;
+    }
+
+    const endpoint = sameOriginUrl(rawEndpoint);
+    if (!endpoint) {
+      const message = 'Export endpoint must use the current origin.';
+      showExportAlert({ title: tableConfig.labels.exportFailed ?? 'Export failed', message });
+      onError?.(message, exportAction);
       return;
     }
 
     setLoadingExport(exportAction.key);
     router.visit(endpoint, {
       method: 'post',
-      data: exportPayload(table, exportAction) as RequestPayload,
+      data: exportPayload(table, exportAction) as unknown as Parameters<typeof router.visit>[1] extends { data?: infer D } ? D : never,
       preserveScroll: true,
       preserveState: shouldShowProcessingAlert(exportAction),
       onSuccess: (page): void => {
         if (shouldShowProcessingAlert(exportAction)) {
-          showExportAlert(exportAlertPayloadFromPage(page as Page<ExportPageProps>));
+          showExportAlert(exportAlertPayloadFromPage(page as unknown as ExportPage));
         }
       },
       onFinish: (): void => {

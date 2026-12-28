@@ -366,7 +366,7 @@ describe('KanbanBoard & Components', () => {
     await waitFor(() =>
       expect(onEditError).toHaveBeenCalledWith('The Title field must not be greater than 1 character.'),
     );
-    expect(container.querySelector('[data-test="kanban-card-101"]')?.textContent).not.toContain('must not be greater');
+    expect(container.querySelector('[data-test="kanban-card-101"] [role="alert"]')?.textContent).toContain('must not be greater');
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 

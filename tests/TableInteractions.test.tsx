@@ -315,7 +315,7 @@ describe('Table Interactions', () => {
     fireEvent.change(perPageSelect, { target: { value: '25' } });
 
     expect(router.visit).toHaveBeenLastCalledWith(
-      '/?employees%5BperPage%5D=25',
+      '/?employees%5Bsearch%5D=ada&employees%5BperPage%5D=25',
       expect.objectContaining({
         preserveScroll: true,
         preserveState: true,
@@ -350,7 +350,7 @@ describe('Table Interactions', () => {
 
     const { container } = render(<Table table={table} />);
 
-    fireEvent.click(container.querySelector('th[data-column="provider"] [role="button"][aria-haspopup="menu"]')!);
+    fireEvent.click(container.querySelector('th[data-column="provider"] button[aria-haspopup="menu"]')!);
     fireEvent.click(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')[1]);
 
     expect(router.visit).toHaveBeenLastCalledWith(
@@ -361,8 +361,9 @@ describe('Table Interactions', () => {
       }),
     );
 
+    (vi.mocked(router.visit).mock.calls[0][1] as { onFinish?: () => void }).onFinish?.();
     window.history.pushState({}, '', '/providers');
-    fireEvent.click(container.querySelector('th[data-column="abn"] [role="button"][aria-haspopup="menu"]')!);
+    fireEvent.click(container.querySelector('th[data-column="abn"] button[aria-haspopup="menu"]')!);
     const abnMenuItems = document.body.querySelectorAll<HTMLElement>('[role="menuitem"]');
     fireEvent.click(abnMenuItems[abnMenuItems.length - 1]);
 
@@ -374,7 +375,7 @@ describe('Table Interactions', () => {
       }),
     );
 
-    fireEvent.click(container.querySelector('th[data-column="provider"] [role="button"][aria-haspopup="menu"]')!);
+    fireEvent.click(container.querySelector('th[data-column="provider"] button[aria-haspopup="menu"]')!);
     fireEvent.click(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')[2]);
 
     expect(container.querySelector('th[data-column="provider"]')?.className).toContain('sticky');

@@ -70,7 +70,7 @@ export default function ActiveFilters({
     `${getLabel(filter)} ${getComparator(filter)} ${getValue(filter)}`;
 
   return (
-    <div aria-label="Active filters" className={activeFiltersClass}>
+    <div aria-label={tableConfig.labels.activeFiltersAria} className={activeFiltersClass}>
       {filters.map((filter, index) => (
         <div
           key={`${filter.key}-${filter.comparator}-${index}`}

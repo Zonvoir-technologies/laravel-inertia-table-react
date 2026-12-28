@@ -32,6 +32,7 @@ export default function CommonDropdown({
 }: CommonDropdownProps) {
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
 
   const tableConfig = useTableConfiguration();
@@ -114,7 +115,14 @@ export default function CommonDropdown({
   }, []);
 
   const toggle = useCallback((): void => {
-    setOpen((prev) => !prev);
+    setOpen((prev) => {
+      if (!prev && typeof document !== 'undefined') {
+        previousFocusRef.current = document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      }
+      return !prev;
+    });
   }, []);
 
   useEffect(() => {
@@ -165,7 +173,14 @@ export default function CommonDropdown({
       }
 
       close();
-      triggerRef.current?.focus();
+      const focusTarget =
+        previousFocusRef.current
+        ?? triggerRef.current?.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )
+        ?? null;
+      previousFocusRef.current = null;
+      focusTarget?.focus();
     };
 
     document.addEventListener('pointerdown', handlePointerDown, true);

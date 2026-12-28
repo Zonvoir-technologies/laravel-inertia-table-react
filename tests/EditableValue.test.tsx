@@ -310,7 +310,11 @@ describe('EditableValue', () => {
       }),
     );
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(document.querySelector('[data-test="editable-error"]')).toBeNull();
+    const errorEl = document.querySelector('[data-test="editable-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl?.getAttribute('role')).toBe('alert');
+    expect(errorEl?.textContent).toContain('The Name field must not be greater than 1 character.');
+    expect(input.getAttribute('aria-describedby')).toBe(errorEl?.id);
     expect(document.querySelector('[data-test="editable-input-popover"]')).toBeNull();
     expect(document.querySelector('[data-test="editable-save"]')).toBeNull();
     expect(row.first_name).toBe('A');
@@ -391,7 +395,9 @@ describe('EditableValue', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Unable to update this value.'));
-    expect(document.querySelector('[data-test="editable-error"]')).toBeNull();
+    const errorEl = document.querySelector('[data-test="editable-error"]');
+    expect(errorEl).not.toBeNull();
+    expect(errorEl?.textContent).toContain('Unable to update this value.');
   });
 
   it('keeps unauthorized fields read-only', () => {

@@ -1,4 +1,5 @@
 import type { ImageConfig, TableAction, TableColumn, TableRow } from '../types/table';
+import { columnKey } from '../helpers/tableHelpers';
 import BadgeColumn from './Column/BadgeColumn';
 import BooleanColumn from './Column/BooleanColumn';
 import DateColumn from './Column/DateColumn';
@@ -21,7 +22,7 @@ export default function CellValue({
   rowIndex = 0,
   rowNumberStart = 1,
 }: CellValueProps) {
-  const columnAttr = column.attribute || column.key || column.name || '';
+  const columnAttr = columnKey(column);
   const image: ImageConfig | null = row._column_images?.[columnAttr] ?? null;
   const actionDropdown: boolean = Boolean(column.meta.asDropdown ?? column.meta.dropdown);
   const rowActions: TableAction[] = Array.isArray(row._actions) ? row._actions : [];
