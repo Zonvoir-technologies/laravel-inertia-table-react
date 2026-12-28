@@ -16,6 +16,10 @@ jobs:
       matrix:
         react: ['18', '19']
         inertia: ['2', '3']
+        exclude:
+          # @inertiajs/react 3 requires React 19 (imports React.use).
+          - react: '18'
+            inertia: '3'
 
     steps:
       - name: Checkout code
