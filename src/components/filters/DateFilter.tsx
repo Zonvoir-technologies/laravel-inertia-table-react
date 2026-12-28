@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../../config/tableConfig';
 import CommonSelect from '../Common/CommonSelect';
 import CommonDatepicker, { type PresetItem } from '../Common/CommonDatepicker';
 import CommonDateRangePicker from '../Common/CommonDateRangePicker';
@@ -43,6 +44,7 @@ export default function DateFilter({
     onEnter,
   });
 
+  const tableConfig = useTableConfiguration();
   const isTimeEnabled = definition.type === 'datetime' || Boolean(definition.enableTime);
 
   const updateDatepickerValue = (val: string, index: number) => {
@@ -118,7 +120,7 @@ export default function DateFilter({
             <input
               type="checkbox"
               checked={isNull}
-              aria-label={`${definition.label} is null`}
+              aria-label={`${definition.label} ${tableConfig.labels.isNull}`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
             Null value
@@ -171,8 +173,8 @@ export default function DateFilter({
                   placeholder={
                     count > 1
                       ? index === 0
-                        ? 'From date...'
-                        : 'To date...'
+                        ? tableConfig.labels.fromDate
+                        : tableConfig.labels.toDate
                       : `Filter ${definition.label.toLowerCase()}...`
                   }
                   onChange={(val) => updateDatepickerValue(val, index)}

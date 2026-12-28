@@ -210,7 +210,7 @@ export function useTable<T extends TableRow = TableRow>(
       stateRef.current = next;
       return next;
     });
-  }, []);
+  }, [protectSearch]);
 
   const setSort = useCallback((column: string | null, direction: 'asc' | 'desc' | null = null): void => {
     setState((prev) => {

@@ -30,7 +30,7 @@ export default function BooleanColumn({ column, row }: BooleanColumnProps) {
   const defaultIconComponent = boolValue ? 'basil:check-solid' : 'basil:cross-solid';
 
   const rawLabel = boolValue ? meta.trueLabel : meta.falseLabel;
-  const label = typeof rawLabel === 'string' ? rawLabel : boolValue ? 'Yes' : 'No';
+  const label = typeof rawLabel === 'string' ? rawLabel : boolValue ? tableConfig.labels.yes : tableConfig.labels.no;
 
   const isIconMode = column.meta.displayAs === 'icon';
 

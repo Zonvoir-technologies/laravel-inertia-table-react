@@ -1,6 +1,5 @@
 import {
   forwardRef,
-  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -8,7 +7,6 @@ import {
   useRef,
   useState,
   type ForwardedRef,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -73,11 +71,10 @@ import {
 import EmptyState from './EmptyState';
 import LoadingState from './LoadingState';
 import TableErrorState from './TableErrorState';
-import CellValue from './CellValue';
-import EditableValue from './EditableValue';
 import TablePaginationComponent from './TablePagination';
+import MemoTableRowCells, { type MemoTableRowCellsProps } from './MemoTableRowCells';
 import TableBody from './TableBody';
-import TableCell, { type CellClickPayload } from './TableCell';
+import type { CellClickPayload } from './TableCell';
 import TableHeader from './TableHeader';
 import ToggleColumnsDropdown from './ToggleColumnsDropdown';
 import CommonCheckbox from './Common/CommonCheckbox';
@@ -343,134 +340,13 @@ const normalizeUrl = (value: TableUrlValue | undefined): TableUrl | null => {
 const currentUrl = (): string =>
   typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
 
-const hasEditor = (row: TableRow, column: TableColumn): boolean =>
-  Boolean(column.editor || row._column_editing?.[columnKey(column)]);
-
-type MemoTableRowCellsProps = {
-  row: TableRow;
-  rowIndex: number;
-  visibleColumns: TableColumn[];
-  selectable: boolean;
-  isSelected: boolean;
-  isSelectionDisabled: boolean;
-  selectionCellClass: string;
-  selectRowLabel: string;
-  rowNumberStart: number;
-  autoVisit: boolean;
-  hasCellClickListener: boolean;
-  stickyOffsets: Record<string, number>;
-  stickySides: Record<string, 'left' | 'right'>;
-  tableClass: string | null;
-  tableName: string;
-  resolvedCellRenderers: Record<string, ((props: { column: TableColumn; row: TableRow; rowIndex: number; value: TableCellValue }) => ReactNode) | undefined>;
-  onCellClick: (payload: CellClickPayload<TableRow>) => void;
-  onToggleRowSelection: (row: TableRow) => void;
-  onCellUpdated?: (payload: { row: TableRow; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }) => void;
-  onEditError?: (message: string) => void;
-};
-
-const MemoTableRowCells = memo(function MemoTableRowCells({
-  row,
-  rowIndex,
-  visibleColumns,
-  selectable,
-  isSelected,
-  isSelectionDisabled,
-  selectionCellClass,
-  selectRowLabel,
-  rowNumberStart,
-  autoVisit,
-  hasCellClickListener,
-  stickyOffsets,
-  stickySides,
-  tableClass,
-  tableName,
-  resolvedCellRenderers,
-  onCellClick,
-  onToggleRowSelection,
-  onCellUpdated,
-  onEditError,
-}: MemoTableRowCellsProps) {
-  return (
-    <>
-      {selectable ? (
-        <td
-          className={[
-            selectionCellClass,
-            isSelected ? 'shadow-[inset_4px_0_0_0_rgb(209_213_219)]' : '',
-          ].filter(Boolean).join(' ')}
-        >
-          <CommonCheckbox
-            checked={isSelected}
-            disabled={isSelectionDisabled}
-            ariaLabel={selectRowLabel}
-            onClick={(e) => e.stopPropagation()}
-            onChange={() => onToggleRowSelection(row)}
-          />
-        </td>
-      ) : null}
-      {visibleColumns.map((column) => {
-        const value = (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnKey(column)]) as TableCellValue;
-        const cellRenderer =
-          resolvedCellRenderers[column.attribute] ??
-          resolvedCellRenderers[`cell(${column.attribute})`];
-        return (
-          <TableCell
-            key={column.attribute}
-            column={column}
-            row={row}
-            value={value}
-            clickable
-            autoVisit={autoVisit}
-            hasClickListener={hasCellClickListener}
-            stickyOffset={stickyOffsets[column.attribute]}
-            stickySide={stickySides[column.attribute]}
-            onClick={onCellClick}
-          >
-            {cellRenderer ? (
-              cellRenderer({ column, row, rowIndex, value })
-            ) : hasEditor(row, column) ? (
-              <EditableValue
-                column={column}
-                row={row}
-                tableClass={tableClass}
-                tableName={tableName}
-                autoVisit={autoVisit}
-                onInteraction={(event: MouseEvent | ReactKeyboardEvent) =>
-                  onCellClick({
-                    name: row._column_editing?.[columnKey(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
-                    row,
-                    column,
-                    value,
-                    event: event as MouseEvent,
-                  })
-                }
-                onUpdated={(payload) => onCellUpdated?.({ row, column, ...payload })}
-                onError={(message) => onEditError?.(message)}
-              >
-                {({ row: editedRow }) => (
-                  <CellValue
-                    column={column}
-                    row={editedRow}
-                    rowIndex={rowIndex}
-                    rowNumberStart={rowNumberStart}
-                  />
-                )}
-              </EditableValue>
-            ) : (
-              <CellValue
-                column={column}
-                row={row}
-                rowIndex={rowIndex}
-                rowNumberStart={rowNumberStart}
-              />
-            )}
-          </TableCell>
-        );
-      })}
-    </>
-  );
-});
+function useRowListener<Args extends unknown[]>(listener?: (...args: Args) => void) {
+  const latest = useRef(listener);
+  useEffect(() => {
+    latest.current = listener;
+  }, [listener]);
+  return useCallback((...args: Args) => latest.current?.(...args), []);
+}
 
 function TableContent<T extends TableRow>(
   props: TableProps<T>,
@@ -827,11 +703,10 @@ function TableContent<T extends TableRow>(
     };
   }, []);
 
-  const rowListeners = useRef({ onRowClick, onCellClick, onEditError });
-  useEffect(() => {
-    rowListeners.current = { onRowClick, onCellClick, onEditError };
-  }, [onRowClick, onCellClick, onEditError]);
-  const forwardEditError = useCallback((message: string) => rowListeners.current.onEditError?.(message), []);
+  const forwardRowClick = useRowListener(onRowClick);
+  const forwardEditError = useRowListener(onEditError);
+  const handleCellClick = useRowListener(onCellClick);
+  const forwardCellUpdated = useRowListener(onCellUpdated);
   const hasRowClickListener = Boolean(onRowClick);
   const hasCellClickListener = Boolean(onCellClick);
 
@@ -858,7 +733,7 @@ function TableContent<T extends TableRow>(
 
   const handleRowClick = useCallback(
     (row: T, column: TableColumn | null, event: MouseEvent): void => {
-      rowListeners.current.onRowClick?.(row, column, event);
+      forwardRowClick(row, column, event);
 
       if (hasRowClickListener) {
         return;
@@ -866,14 +741,7 @@ function TableContent<T extends TableRow>(
 
       visitResolvedUrl(row._url, event);
     },
-    [hasRowClickListener, visitResolvedUrl],
-  );
-
-  const handleCellClick = useCallback(
-    (payload: CellClickPayload<T>): void => {
-      rowListeners.current.onCellClick?.(payload);
-    },
-    [],
+    [forwardRowClick, hasRowClickListener, visitResolvedUrl],
   );
 
   const handleForwardedCellClick = useCallback(
@@ -1369,9 +1237,9 @@ function TableContent<T extends TableRow>(
 
   const handleForwardedCellUpdated = useCallback(
     (payload: { row: TableRow; column: TableColumn; value: TableCellValue; previousValue: TableCellValue }): void => {
-      onCellUpdated?.(payload as CellUpdatedPayload<T>);
+      forwardCellUpdated(payload as CellUpdatedPayload<T>);
     },
-    [onCellUpdated],
+    [forwardCellUpdated],
   );
 
   useImperativeHandle(

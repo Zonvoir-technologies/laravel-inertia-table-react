@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../config/tableConfig';
 import { router } from '@inertiajs/react';
 import {
   useEffect,
@@ -78,6 +79,7 @@ export default function EditableValue({
   const [draft, setDraft] = useState<string | number>('');
   const [search, setSearch] = useState('');
   const [editingInline, setEditingInline] = useState(false);
+  const tableConfig = useTableConfiguration();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -575,7 +577,7 @@ export default function EditableValue({
                     );
                   })}
                   {filteredOptions.length === 0 ? (
-                    <div className="px-2.5 py-3 text-xs text-slate-400">No options found.</div>
+                    <div className="px-2.5 py-3 text-xs text-slate-400">{tableConfig.labels.emptyOptions}</div>
                   ) : null}
                 </div>
                 {editableError}
@@ -639,7 +641,7 @@ export default function EditableValue({
                       void saveAndClose(close);
                     }}
                   >
-                    {saving ? 'Saving…' : 'Save'}
+                    {saving ? tableConfig.labels.saving : tableConfig.labels.save}
                   </button>
                 </div>
               </div>

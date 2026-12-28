@@ -477,7 +477,7 @@ export default function KanbanCardList({
       )}
 
       {reorderEnabled && !canReorder && (
-        <p role="status">Reordering is limited to 500 loaded cards per column.</p>
+        <p role="status">{tableConfig.labels.loadLimit}</p>
       )}
       {paginationMode === 'infinite' && hasMore ? (
         <div

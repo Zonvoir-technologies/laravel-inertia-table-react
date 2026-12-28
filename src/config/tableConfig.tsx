@@ -10,6 +10,25 @@ export type TableIconProps = {
 export type TableIcon = string | ComponentType<TableIconProps>;
 
 export type TableLabels = {
+  moveCancelled: string;
+  loadLimit: string;
+  toDate: string;
+  fromDate: string;
+  emptyOptions: string;
+  save: string;
+  saving: string;
+  moveCardDown: string;
+  moveCardUp: string;
+  clearDate: string;
+  time: string;
+  minutes: string;
+  hours: string;
+  selectYear: string;
+  selectMonth: string;
+  nextMonth: string;
+  previousMonth: string;
+  no: string;
+  yes: string;
   actions: string;
   ascending: string;
   clear: string;
@@ -414,6 +433,25 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     viewSwitcherButtonInactive: 'text-slate-600 hover:text-slate-900',
   },
   labels: {
+    moveCancelled: 'Card movement was cancelled',
+    loadLimit: 'Reordering is limited to 500 loaded cards per column.',
+    toDate: 'To date...',
+    fromDate: 'From date...',
+    emptyOptions: 'No options found.',
+    save: 'Save',
+    saving: 'Saving?',
+    moveCardDown: 'Move down',
+    moveCardUp: 'Move up',
+    clearDate: 'Clear date',
+    time: 'Time',
+    minutes: 'Minutes',
+    hours: 'Hours',
+    selectYear: 'Select year',
+    selectMonth: 'Select month',
+    nextMonth: 'Next month',
+    previousMonth: 'Previous month',
+    no: 'No',
+    yes: 'Yes',
     actions: 'Actions',
     ascending: 'Ascending',
     clear: 'Clear',

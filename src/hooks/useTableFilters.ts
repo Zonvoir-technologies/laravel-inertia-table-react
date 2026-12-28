@@ -243,7 +243,7 @@ export function useTableFilters(
     extraConditionsRef.current = extras;
     setDraftFiltersState(draft);
     setExtraConditionsState(extras);
-  }, [activeFilters, filterDefinitions, coordinatedVisit]);
+  }, [activeFilters, filterDefinitions]);
 
   const editFilter = useCallback((index: number): ActiveFilterState | undefined => {
     const selected = activeFilters[index];

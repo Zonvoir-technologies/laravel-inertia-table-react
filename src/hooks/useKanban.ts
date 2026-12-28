@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../config/tableConfig';
 import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -276,6 +277,7 @@ export function useKanban(
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const kanbanRef = useRef(kanbanSource);
+  const { labels } = useTableConfiguration();
   const optionsRef = useRef(options);
   const prevKanbanRef = useRef<KanbanPayload | undefined>(kanbanSource);
   const prevDataKeyRef = useRef<string | undefined>(options.dataKey);
@@ -381,12 +383,12 @@ export function useKanban(
 
     const currentKanban = kanbanRef.current;
     const displayAttributes = currentKanban?.displayAttributes;
-    const titleColumnAttr = currentKanban?.titleColumn?.attribute || currentKanban?.titleColumn?.key || currentKanban?.titleColumn?.name;
-    const descColumnAttr = currentKanban?.descriptionColumn?.attribute || currentKanban?.descriptionColumn?.key || currentKanban?.descriptionColumn?.name;
+    const titleColumnAttr = currentKanban?.titleColumn ? resolveColumnKey(currentKanban.titleColumn) : undefined;
+    const descColumnAttr = currentKanban?.descriptionColumn ? resolveColumnKey(currentKanban.descriptionColumn) : undefined;
     const titleAttr = displayAttributes?.title ?? (typeof currentKanban?.title === 'string' ? currentKanban.title : titleColumnAttr);
     const descAttr = displayAttributes?.description ?? (typeof currentKanban?.description === 'string' ? currentKanban.description : descColumnAttr);
     const avatarAttr = displayAttributes?.avatar ?? (typeof currentKanban?.avatar === 'string' ? currentKanban.avatar : undefined);
-    const avatarColumnAttr = currentKanban?.avatarColumn?.attribute || currentKanban?.avatarColumn?.key || currentKanban?.avatarColumn?.name;
+    const avatarColumnAttr = currentKanban?.avatarColumn ? resolveColumnKey(currentKanban.avatarColumn) : undefined;
 
     if (attribute === titleAttr || attribute === titleColumnAttr) updatedCard.title = value == null ? null : String(value);
     if (attribute === descAttr || attribute === descColumnAttr) updatedCard.description = value == null ? null : String(value);
@@ -506,10 +508,10 @@ export function useKanban(
               onError: (errors: Record<string, string | string[]>): void => {
                 const firstError = Object.values(errors)[0];
                 const message = Array.isArray(firstError) ? firstError[0] : firstError;
-                finish(() => reject(new Error(message || 'Failed to move card')));
+                finish(() => reject(new Error(message || labels.cardMoveFailed)));
               },
-              onCancel: (): void => finish(() => reject(new Error('Card movement was cancelled'))),
-              onFinish: (): void => finish(() => reject(new Error('Failed to move card'))),
+              onCancel: (): void => finish(() => reject(new Error(labels.moveCancelled ?? 'Card movement was cancelled'))),
+              onFinish: (): void => finish(() => reject(new Error(labels.cardMoveFailed))),
             });
           })
         : await (async (): Promise<KanbanMutationResponse> => {
@@ -522,7 +524,7 @@ export function useKanban(
 
             if (!response.ok) {
               const errorData = await response.json().catch(() => null);
-              const message = errorData?.message ?? `Failed to move card (status ${response.status})`;
+              const message = errorData?.message ?? `${labels.cardMoveFailed} (status ${response.status})`;
               throw new Error(message);
             }
 
@@ -579,9 +581,9 @@ export function useKanban(
         fromIndex,
       }));
 
-      const message = err instanceof Error ? err.message : 'Failed to move card';
+      const message = err instanceof Error ? err.message : labels.cardMoveFailed;
       setErrorMessage(message);
-      setStatusMessage(`Failed to move card: ${message}`);
+      setStatusMessage(`${labels.cardMoveFailed}: ${message}`);
       optionsRef.current.onError?.(message);
 
       return { success: false, error: message };
@@ -589,7 +591,7 @@ export function useKanban(
       inFlightCardIdsRef.current.delete(cardKey);
       setInFlightCardIds(new Set(inFlightCardIdsRef.current));
     }
-  }, [commitState, getColumns, getCommittedColumns, isValidDestination, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, isValidDestination, setColumns, labels.cardMoveFailed, labels.moveCancelled]);
 
   const reorderCards = useCallback(async (
     columnKey: string,
@@ -611,7 +613,7 @@ export function useKanban(
     }
 
     if (column.cards.length > 500 || newCardIds.length > 500) {
-      const error = 'Reordering is limited to 500 loaded cards per column.';
+      const error = labels.loadLimit ?? 'Reordering is limited to 500 loaded cards per column.';
       optionsRef.current.onError?.(error);
       return { success: false, error };
     }
@@ -648,7 +650,7 @@ export function useKanban(
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
-        const message = errorData?.message ?? `Failed to reorder cards (status ${response.status})`;
+        const message = errorData?.message ?? `${labels.cardReorderFailed} (status ${response.status})`;
         throw new Error(message);
       }
 
@@ -662,9 +664,9 @@ export function useKanban(
       return { success: true };
     } catch (err) {
       setColumns(reorderColumnCards(getColumns(), columnKey, currentIds));
-      const message = err instanceof Error ? err.message : 'Failed to reorder cards';
+      const message = err instanceof Error ? err.message : labels.cardReorderFailed;
       setErrorMessage(message);
-      setStatusMessage(`Failed to reorder cards: ${message}`);
+      setStatusMessage(`${labels.cardReorderFailed}: ${message}`);
       optionsRef.current.onError?.(message);
 
       return { success: false, error: message };
@@ -672,7 +674,7 @@ export function useKanban(
       inFlightColumnKeysRef.current.delete(columnKey);
       setInFlightColumnKeys(new Set(inFlightColumnKeysRef.current));
     }
-  }, [commitState, getColumns, getCommittedColumns, setColumns]);
+  }, [commitState, getColumns, getCommittedColumns, setColumns, labels.cardReorderFailed, labels.loadLimit]);
 
   const reorderColumns = useCallback(async (
     newColumnKeys: string[],

@@ -585,7 +585,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                     themeClasses('h-7 w-7 flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors shrink-0'),
                     mIdx > 0 ? 'invisible pointer-events-none' : '',
                   ].filter(Boolean).join(' ')}
-                  aria-label="Previous month"
+                  aria-label={tableConfig.labels.previousMonth}
                   onClick={prevMonth}
                 >
                   <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -601,7 +601,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                   <div className="relative inline-flex items-center">
                     <select
                       value={cal.month}
-                      aria-label="Select month"
+                      aria-label={tableConfig.labels.selectMonth}
                       className={themeClasses('h-7 appearance-none rounded-md border border-slate-200 bg-white pl-2.5 pr-6 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-[var(--zt-primary,#64748b)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/60 dark:focus:ring-[var(--zt-primary,#94a3b8)] cursor-pointer')}
                       onChange={(e) => setViewMonth(parseInt(e.target.value, 10))}
                     >
@@ -627,7 +627,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                   <div className="relative inline-flex items-center">
                     <select
                       value={cal.year}
-                      aria-label="Select year"
+                      aria-label={tableConfig.labels.selectYear}
                       className={themeClasses('h-7 appearance-none rounded-md border border-slate-200 bg-white pl-2.5 pr-6 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-[var(--zt-primary,#64748b)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700/60 dark:focus:ring-[var(--zt-primary,#94a3b8)] cursor-pointer')}
                       onChange={(e) => setViewYear(parseInt(e.target.value, 10))}
                     >
@@ -657,7 +657,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                     themeClasses('h-7 w-7 flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors shrink-0'),
                     mIdx < displayedMonths.length - 1 ? 'invisible pointer-events-none' : '',
                   ].filter(Boolean).join(' ')}
-                  aria-label="Next month"
+                  aria-label={tableConfig.labels.nextMonth}
                   onClick={nextMonth}
                 >
                   <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -739,7 +739,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                 clipRule="evenodd"
               />
             </svg>
-            <span className="font-medium text-[11px] uppercase tracking-wider">Time</span>
+            <span className="font-medium text-[11px] uppercase tracking-wider">{tableConfig.labels.time}</span>
           </div>
 
           <div className="flex items-center gap-1">
@@ -749,7 +749,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                 type="number"
                 min={0}
                 max={23}
-                aria-label="Hours"
+                aria-label={tableConfig.labels.hours}
                 className={themeClasses('w-10 h-7 rounded-md border border-slate-200 bg-white text-center font-mono text-xs font-semibold text-slate-800 focus:border-[var(--zt-primary,#64748b)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:border-[var(--zt-primary,#94a3b8)]')}
                 onChange={(e) => handleHour24Change(e.target.value)}
               />
@@ -759,7 +759,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
                 type="number"
                 min={1}
                 max={12}
-                aria-label="Hours"
+                aria-label={tableConfig.labels.hours}
                 className={themeClasses('w-10 h-7 rounded-md border border-slate-200 bg-white text-center font-mono text-xs font-semibold text-slate-800 focus:border-[var(--zt-primary,#64748b)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:border-[var(--zt-primary,#94a3b8)]')}
                 onChange={(e) => handleHour12Change(e.target.value)}
               />
@@ -772,7 +772,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
               type="number"
               min={0}
               max={59}
-              aria-label="Minutes"
+              aria-label={tableConfig.labels.minutes}
               className={themeClasses('w-10 h-7 rounded-md border border-slate-200 bg-white text-center font-mono text-xs font-semibold text-slate-800 focus:border-[var(--zt-primary,#64748b)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:border-[var(--zt-primary,#94a3b8)]')}
               onChange={(e) => handleMinuteChange(e.target.value)}
             />
@@ -878,7 +878,7 @@ const CommonDatepicker = forwardRef<CommonDatepickerRef, CommonDatepickerProps>(
               <button
                 type="button"
                 className={themeClasses('text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 p-0.5 rounded transition-colors')}
-                aria-label="Clear date"
+                aria-label={tableConfig.labels.clearDate}
                 onClick={clearValue}
               >
                 <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
