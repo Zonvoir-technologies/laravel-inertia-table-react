@@ -172,6 +172,7 @@ export type TableLabels = Partial<AdditionalLabels> & {
   cardMoveFailed: string;
   cardReorderSuccess: string;
   cardReorderFailed: string;
+  columnReorderBusy: string;
   [key: string]: string | ((...args: never[]) => string);
 };
 
@@ -477,6 +478,7 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     cardReorderDisabled: 'Card reordering is disabled',
     reorderBusy: 'Reordering already in progress',
     columnSaveDisabled: 'Column reordering is disabled',
+    columnReorderBusy: 'Column reordering already in progress',
     columnOrderFailed: 'Failed to save column order',
     columnsReordered: 'Reordered columns',
     cardMovedTo: 'moved to',
@@ -506,7 +508,7 @@ export const defaultTableConfiguration: ResolvedTableConfiguration = {
     fromDate: 'From date...',
     emptyOptions: 'No options found.',
     save: 'Save',
-    saving: 'Saving?',
+    saving: 'Saving...',
     moveCardDown: 'Move down',
     moveCardUp: 'Move up',
     clearDate: 'Clear date',

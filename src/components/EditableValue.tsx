@@ -508,7 +508,7 @@ export default function EditableValue({
         <CommonDropdown
           align="start"
           width={dropdownWidth}
-          ariaLabel={`Edit ${column.label}`}
+          ariaLabel={`${tableConfig.labels.editValue} ${column.label}`}
           scrollLockSelector={source === 'kanban' ? '.zt-kanban-card-list' : undefined}
           renderTrigger={({ toggle }) => (
             <button
@@ -532,7 +532,7 @@ export default function EditableValue({
                     value={search}
                     type="search"
                     className="mb-1.5 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[var(--zt-primary,#64748b)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    placeholder="Search..."
+                    placeholder={tableConfig.labels.search}
                     aria-label={`${tableConfig.labels.search.replace(/\.\.\.$/, '')} ${column.label}`}
                     data-test="editable-option-search"
                     onChange={(e) => setSearch(e.target.value)}

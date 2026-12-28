@@ -465,7 +465,7 @@ export function useKanban(
 
     const destCol = currentColumns.find((c) => c.key === destinationColumnKey);
     if (!destCol) {
-      return { success: false, error: 'Destination column not found' };
+      return { success: false, error: labels.unknownColumn };
     }
 
     const originalCardSnapshot = cloneCard(card);
@@ -691,7 +691,7 @@ export function useKanban(
     }
 
     if (isReorderingColumnsRef.current) {
-      return { success: false, error: 'Column reordering already in progress' };
+      return { success: false, error: labels.columnReorderBusy };
     }
 
     const currentColumns = getColumns();

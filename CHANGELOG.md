@@ -10,7 +10,7 @@ All notable changes to `@zonvoir/inertia-table-react` will be documented in this
 - R-04 (partial). Visibility overrides survive unrelated server changes. Reopening a shared link with an explicitly shown default-hidden column still requires the backend and other adapters to agree on a query format.
 - R-05 to R-09, R-15, R-22 (complete). Forward custom action promises, guard modified clicks, combine pending queries and filters, report save failures, reject invalid downloads and report successful server actions only on success.
 - R-11, R-13, R-18 to R-20, R-24, R-25 (adapter changes complete). Improve menu navigation, stabilize row and card rendering, preserve decimal strings, honor search resets and row link targets, and share selection, sticky offsets, row cells, column ordering and server action code. Preserve the public selection type for compatibility.
-- R-21 (partial). Add configurable labels for inline editing, calendar navigation, filters, boolean values and Kanban movement. Some secondary messages still use English defaults.
+- R-21 (complete). Add configurable labels for inline editing, calendar navigation, filters, boolean values, and Kanban movement, and fix the `saving` default label.
 - R-16, R-23 (CI and packaging). Test React 18/19 with Inertia 2/3, enforce coverage thresholds, run Chromium against the real router with simulated responses, check the packed ESM and CommonJS entries, and generate separate NodeNext declaration graphs. Externalize the class merging dependency.
 
 ### Earlier review fixes
