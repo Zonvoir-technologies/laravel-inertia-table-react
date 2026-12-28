@@ -312,7 +312,7 @@ describe('Code review regression fixes', () => {
 
   it('F-08: keeps local search text while an earlier search response arrives', () => {
     const base = makeTableDefinition({ search: '' });
-    const { result, rerender } = renderHook(({ table }) => useTable(table), {
+    const { result, rerender } = renderHook(({ table }) => useTable(table, true), {
       initialProps: { table: base },
     });
 

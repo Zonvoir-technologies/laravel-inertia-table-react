@@ -191,7 +191,7 @@ describe('Table Exports', () => {
       expect.objectContaining({
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'X-XSRF-TOKEN': 'csrf-token-value' },
+        headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'csrf-token-value', 'X-Requested-With': 'XMLHttpRequest' }),
       }),
     );
     expect(formDataEntries(body)).toMatchObject({

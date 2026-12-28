@@ -18,7 +18,43 @@ import type {
   TableDefinition,
   TableEmptyState,
 } from '../../types/table';
-import KanbanCard from './KanbanCard';
+import { memo, useMemo, useLayoutEffect } from 'react';
+import KanbanCard, { type KanbanCardProps } from './KanbanCard';
+
+// The menu reads destination keys and labels. Event handlers always use the latest list order.
+const CardContent = memo(KanbanCard, (before, after) => {
+  const destinations = before.allColumns ?? [];
+  return before.card === after.card && before.column.key === after.column.key &&
+    before.table === after.table && before.autoVisit === after.autoVisit &&
+    before.draggable === after.draggable && before.isDragging === after.isDragging &&
+    before.isDropTop === after.isDropTop && before.isDropBottom === after.isDropBottom &&
+    before.canReorder === after.canReorder && before.isInFlight === after.isInFlight &&
+    destinations.length === after.allColumns?.length &&
+    destinations.every((item, index) => item.key === after.allColumns?.[index]?.key &&
+      item.label === after.allColumns[index]?.label);
+});
+
+function ListCard(props: KanbanCardProps) {
+  const latest = useRef(props);
+  useLayoutEffect(() => { latest.current = props; });
+  const handlers = useMemo<KanbanCardProps>(() => ({
+    card: props.card,
+    column: props.column,
+    onDragStart: event => latest.current.onDragStart?.(event),
+    onDragEnd: event => latest.current.onDragEnd?.(event),
+    onDragOver: event => latest.current.onDragOver?.(event),
+    onDragLeave: event => latest.current.onDragLeave?.(event),
+    onMoveTo: key => latest.current.onMoveTo?.(key),
+    onMoveUp: () => latest.current.onMoveUp?.(),
+    onMoveDown: () => latest.current.onMoveDown?.(),
+    onClick: event => latest.current.onClick?.(event),
+    onColumnClick: payload => latest.current.onColumnClick?.(payload),
+    onColumnUpdated: payload => latest.current.onColumnUpdated?.(payload),
+    onEditError: message => latest.current.onEditError?.(message),
+  }), [props.card, props.column]);
+  return <CardContent {...props} {...handlers} />;
+}
+
 import KanbanEmptyState from './KanbanEmptyState';
 import CommonIcon from '../Common/CommonIcon';
 
@@ -75,7 +111,7 @@ export default function KanbanCardList({
   table,
   emptyState = false,
   canMove = true,
-  canReorder = false,
+  canReorder: reorderEnabled = false,
   isValidDropTarget = false,
   activeDragCardId = null,
   inFlightCardIds = new Set<string>(),
@@ -121,6 +157,7 @@ export default function KanbanCardList({
   }, [isLoadMoreFailed]);
 
   const cards = column.cards || [];
+  const canReorder = reorderEnabled && cards.length <= 500;
   const hasCards = cards.length > 0;
   const configuredEmptyState: TableEmptyState = emptyState || {};
   const currentPage = column.pagination?.page;
@@ -392,7 +429,7 @@ export default function KanbanCardList({
           }
 
           return (
-            <KanbanCard
+            <ListCard
               key={String(card.id)}
               card={card}
               column={column}
@@ -439,6 +476,9 @@ export default function KanbanCardList({
         />
       )}
 
+      {reorderEnabled && !canReorder && (
+        <p role="status">Reordering is limited to 500 loaded cards per column.</p>
+      )}
       {paginationMode === 'infinite' && hasMore ? (
         <div
           ref={infiniteScrollSentinelRef}

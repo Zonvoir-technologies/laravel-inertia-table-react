@@ -72,8 +72,17 @@ const mergeColumnsFromPayload = (
 ): KanbanColumnPayload[] => {
   const existingMap = new Map(existingColumns.map((column) => [column.key, column]));
 
+  const incoming = new Map(payload.columns.flatMap(column =>
+    column.cards.map(card => [String(card.id), { column: column.key, card }] as const),
+  ));
+
   return payload.columns.map((newColumn) => {
     const existing = existingMap.get(newColumn.key);
+    const retained = existing?.cards.flatMap(card => {
+      const update = incoming.get(String(card.id));
+      if (!update) return [card];
+      return update.column === newColumn.key ? [update.card] : [];
+    }) ?? [];
     const isIncremental = existing
       && sameDataSet
       && newColumn.pagination.page === existing.pagination.page + 1;
@@ -83,7 +92,7 @@ const mergeColumnsFromPayload = (
       return {
         ...newColumn,
         cards: [
-          ...existing.cards,
+          ...retained,
           ...newColumn.cards.filter((card) => !existingCardIds.has(String(card.id))),
         ],
         metric: newColumn.metric,
@@ -98,7 +107,7 @@ const mergeColumnsFromPayload = (
     if (isOlderPage) {
       return {
         ...newColumn,
-        cards: existing.cards,
+        cards: [...newColumn.cards, ...retained.filter(card => !incoming.has(String(card.id)))],
         pagination: { ...existing.pagination },
       };
     }
@@ -128,7 +137,10 @@ const applyMove = (
   movedCard: KanbanCardPayload,
   targetIndex?: number,
 ): KanbanColumnPayload[] => {
-  const nextColumns = cloneColumns(currentColumns);
+  const nextColumns = currentColumns.map(column =>
+    column.key === sourceColumnKey || column.key === destinationColumnKey
+      ? { ...column, cards: [...column.cards] } : column,
+  );
   const nextSource = nextColumns.find((c) => c.key === sourceColumnKey);
   const nextDest = nextColumns.find((c) => c.key === destinationColumnKey);
   if (!nextSource || !nextDest) {
@@ -521,7 +533,7 @@ export function useKanban(
       if (data?.card) {
         const patch = safeCardPatch(data.card);
         finalMovedCard = { ...movedCard, ...patch };
-        const refreshed = cloneColumns(getColumns());
+        const refreshed = getColumns().map(column => column.key === destinationColumnKey ? { ...column, cards: [...column.cards] } : column);
         const info = findCardIn(refreshed, cardId);
         if (info) {
           info.column.cards.splice(info.index, 1, finalMovedCard);
@@ -598,6 +610,11 @@ export function useKanban(
       return { success: false, error: 'Reordering already in progress' };
     }
 
+    if (column.cards.length > 500 || newCardIds.length > 500) {
+      const error = 'Reordering is limited to 500 loaded cards per column.';
+      optionsRef.current.onError?.(error);
+      return { success: false, error };
+    }
     const currentIds = column.cards.map((c) => c.id);
     if (arraysEqual(currentIds, newCardIds)) {
       return { success: true };

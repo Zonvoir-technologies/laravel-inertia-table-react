@@ -829,6 +829,11 @@ function TableContent<T extends TableRow>(
     };
   }, []);
 
+  const rowListeners = useRef({ onRowClick, onCellClick, onEditError });
+  useEffect(() => {
+    rowListeners.current = { onRowClick, onCellClick, onEditError };
+  }, [onRowClick, onCellClick, onEditError]);
+  const forwardEditError = useCallback((message: string) => rowListeners.current.onEditError?.(message), []);
   const hasRowClickListener = Boolean(onRowClick);
   const hasCellClickListener = Boolean(onCellClick);
 
@@ -854,7 +859,7 @@ function TableContent<T extends TableRow>(
 
   const handleRowClick = useCallback(
     (row: T, column: TableColumn | null, event: MouseEvent): void => {
-      onRowClick?.(row, column, event);
+      rowListeners.current.onRowClick?.(row, column, event);
 
       if (hasRowClickListener) {
         return;
@@ -862,14 +867,14 @@ function TableContent<T extends TableRow>(
 
       visitResolvedUrl(row._url, event);
     },
-    [hasRowClickListener, onRowClick, visitResolvedUrl],
+    [hasRowClickListener, visitResolvedUrl],
   );
 
   const handleCellClick = useCallback(
     (payload: CellClickPayload<T>): void => {
-      onCellClick?.(payload);
+      rowListeners.current.onCellClick?.(payload);
     },
-    [onCellClick],
+    [],
   );
 
   const handleForwardedCellClick = useCallback(
@@ -1690,7 +1695,7 @@ function TableContent<T extends TableRow>(
                               onCardColumnClick={onCardColumnClick}
                               onCardColumnUpdated={onCardColumnUpdated}
                               onColumnReorder={onColumnReorder}
-                              onEditError={onEditError}
+                              onEditError={onEditError ? forwardEditError : undefined}
                               onError={onKanbanError}
                             />
                           ) : null}
@@ -1810,7 +1815,7 @@ function TableContent<T extends TableRow>(
                                   onRowClick={handleRowClick}
                                   onCellClick={handleCellClick}
                                   onCellUpdated={onCellUpdated}
-                                  onEditError={onEditError}
+                                  onEditError={onEditError ? forwardEditError : undefined}
                                   renderRow={({ row, rowIndex, columns: bodyCols }) =>
                                     rowRenderer ? (
                                       rowRenderer({
@@ -1841,7 +1846,7 @@ function TableContent<T extends TableRow>(
                                         onCellClick={handleForwardedCellClick}
                                         onToggleRowSelection={handleForwardedToggleRowSelection}
                                         onCellUpdated={onCellUpdated ? handleForwardedCellUpdated : undefined}
-                                        onEditError={onEditError}
+                                        onEditError={onEditError ? forwardEditError : undefined}
                                       />
                                     )
                                   }

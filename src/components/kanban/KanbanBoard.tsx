@@ -133,6 +133,13 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
 
   const loadNextRef = useRef<() => void>(() => undefined);
 
+  useEffect(() => {
+    loadQueueRef.current = [];
+    activeLoadRef.current = null;
+    setLoadingColumns(new Set());
+    setFailedColumns(new Set());
+  }, [kanbanDatasetKey]);
+
   const loadNext = useCallback((): void => {
     if (activeLoadRef.current) {
       return;

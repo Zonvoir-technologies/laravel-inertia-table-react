@@ -167,7 +167,25 @@ export default function CommonDropdown({
       close();
     };
 
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+    ) ?? []).filter(item => !item.closest('[aria-disabled="true"]'));
+    items()[0]?.focus({ preventScroll: true });
+
     const handleKeydown = (event: KeyboardEvent): void => {
+      if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) &&
+          menuRef.current?.contains(event.target as Node) &&
+          !(event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]'))) {
+        const choices = items();
+        if (!choices.length) return;
+        event.preventDefault();
+        const index = choices.indexOf(document.activeElement as HTMLElement);
+        const delta = event.key === 'ArrowUp' ? -1 : 1;
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1
+          : (index + delta + choices.length) % choices.length;
+        choices[next]?.focus();
+        return;
+      }
       if (event.key !== 'Escape') {
         return;
       }
@@ -189,6 +207,7 @@ export default function CommonDropdown({
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeydown);
+      if (document.activeElement === document.body) previousFocusRef.current?.focus();
       unlockScrollContainer();
     };
   }, [close, lockScrollContainer, open, unlockScrollContainer]);

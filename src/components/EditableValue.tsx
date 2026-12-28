@@ -246,17 +246,20 @@ export default function EditableValue({
     const current = editor;
     const recordId = row._edit_key ?? row._primary_key ?? row.id;
     if (!current?.endpoint || !tableClass || recordId === null || recordId === undefined) {
+      setErrorMessage('This editable field is missing its update configuration.');
       onError?.('This editable field is missing its update configuration.');
       return false;
     }
 
     const endpoint = sameOriginUrl(current.endpoint);
     if (!endpoint) {
+      setErrorMessage('The update endpoint must use the same origin.');
       onError?.('The update endpoint must use the same origin.');
       return false;
     }
 
     if (current.type === 'image-url' && nextValue && !safeImageUrl(String(nextValue))) {
+      setErrorMessage('Image URLs must use a supported and safe URL scheme.');
       onError?.('Image URLs must use a supported and safe URL scheme.');
       return false;
     }
@@ -394,6 +397,12 @@ export default function EditableValue({
     }
   };
 
+  const editableError = errorMessage ? (
+    <span id={errorId} role="alert" data-test="editable-error" className="text-xs text-red-600 dark:text-red-400">
+      {errorMessage}
+    </span>
+  ) : null;
+
   const renderSlotContent = () =>
     typeof children === 'function' ? children({ row: displayRow, value }) : children;
 
@@ -487,16 +496,7 @@ export default function EditableValue({
               }}
               onKeyDown={handleInlineKeydown}
             />
-            {errorMessage ? (
-              <p
-                id={errorId}
-                role="alert"
-                data-test="editable-error"
-                className="mt-0.5 text-xs font-normal text-red-600 dark:text-red-400"
-              >
-                {errorMessage}
-              </p>
-            ) : null}
+            {editableError}
           </span>
         )
       ) : interactive ? (
@@ -578,16 +578,7 @@ export default function EditableValue({
                     <div className="px-2.5 py-3 text-xs text-slate-400">No options found.</div>
                   ) : null}
                 </div>
-                {errorMessage ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    data-test="editable-error"
-                    className="mt-1 px-2 text-xs text-red-600 dark:text-red-400"
-                  >
-                    {errorMessage}
-                  </p>
-                ) : null}
+                {editableError}
               </div>
             ) : (
               <div className="space-y-2 p-3" data-test="editable-input-popover">
@@ -637,16 +628,7 @@ export default function EditableValue({
                     onKeyDown={(e) => handleInputKeydown(e, close)}
                   />
                 )}
-                {errorMessage ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    data-test="editable-error"
-                    className="text-xs text-red-600 dark:text-red-400"
-                  >
-                    {errorMessage}
-                  </p>
-                ) : null}
+                {editableError}
                 <div className="flex justify-end">
                   <button
                     type="button"
@@ -667,6 +649,7 @@ export default function EditableValue({
       ) : (
         renderSlotContent()
       )}
+      {(!interactive || editor?.emit || !persists || ['boolean', 'date', 'datetime-local'].includes(editor?.type ?? '')) && editableError}
     </span>
   );
 }
