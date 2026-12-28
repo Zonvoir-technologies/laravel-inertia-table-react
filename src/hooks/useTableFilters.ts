@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { useContext } from 'react';
+import { QueryVisitContext } from './useTableQueryVisit';
 import { router } from '@inertiajs/react';
 import type { TableResource, TableDefinition, TableRow, TableFilter, TableState, TableFilterLayout, TableMeta } from '../types/table';
 
@@ -151,6 +153,7 @@ export function useTableFilters(
   options?: UseTableFiltersOptions
 ) {
   const optionsRef = useRef(options);
+  const coordinatedVisit = useContext(QueryVisitContext);
   const tableRef = useRef(tableProp);
 
   useEffect(() => {
@@ -240,7 +243,7 @@ export function useTableFilters(
     extraConditionsRef.current = extras;
     setDraftFiltersState(draft);
     setExtraConditionsState(extras);
-  }, [activeFilters, filterDefinitions]);
+  }, [activeFilters, filterDefinitions, coordinatedVisit]);
 
   const editFilter = useCallback((index: number): ActiveFilterState | undefined => {
     const selected = activeFilters[index];
@@ -372,7 +375,9 @@ export function useTableFilters(
 
     const shouldAutoVisit = optionsRef.current?.autoVisit !== undefined ? optionsRef.current.autoVisit : true;
 
-    if (shouldAutoVisit) {
+    if (shouldAutoVisit && coordinatedVisit) {
+      coordinatedVisit({ filters: currentUrl.searchParams.get(queryKey), page: null, cursor: null });
+    } else if (shouldAutoVisit) {
       const target = `${currentUrl.pathname}${currentUrl.search}`;
       if (typeof router !== 'undefined' && typeof router.visit === 'function') {
         const only = optionsRef.current?.only;
@@ -388,7 +393,7 @@ export function useTableFilters(
     optionsRef.current?.onFilterChange?.(activeList);
 
     return activeList;
-  }, [activeFilters, filterDefinitions]);
+  }, [activeFilters, filterDefinitions, coordinatedVisit]);
 
   const clearFilters = useCallback((): ActiveFilterState[] => {
     draftFiltersRef.current = {};

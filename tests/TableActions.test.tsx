@@ -438,7 +438,8 @@ describe('TableActions direct unit paths', () => {
     );
 
     act(() => {
-      const options = vi.mocked(router.visit).mock.calls[0][1] as { onFinish: () => void };
+      const options = vi.mocked(router.visit).mock.calls[0][1] as { onSuccess: () => void; onFinish: () => void };
+      options.onSuccess();
       options.onFinish();
     });
     expect(onExecuted).toHaveBeenNthCalledWith(3, expect.objectContaining({ action: expect.objectContaining({ key: 'archive' }) }));

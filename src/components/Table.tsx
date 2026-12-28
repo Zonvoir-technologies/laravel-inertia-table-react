@@ -36,7 +36,7 @@ import { visitUrl } from '../helpers/visitUrl';
 import { safeNavigationUrl } from '../helpers/safeUrl';
 import { columnKey, isTableDefinition } from '../helpers/tableHelpers';
 import { useScreenSize, type ScreenBreakpoint } from '../hooks/useScreenSize';
-import { useTableQueryVisit, type QueryValue } from '../hooks/useTableQueryVisit';
+import { QueryVisitContext, useTableQueryVisit, type QueryValue } from '../hooks/useTableQueryVisit';
 import type { ActiveFilterState } from '../hooks/useTableFilters';
 import type {
   CardColumnUpdatedPayload,
@@ -93,7 +93,7 @@ import KanbanBoard from './kanban/KanbanBoard';
 import type { KanbanCardSlotProps } from './kanban/KanbanCardList';
 
 export type SelectionMode = 'page' | 'all';
-type QueryStateKey = 'columns' | 'cursor' | 'direction' | 'page' | 'perPage' | 'search' | 'sort' | 'sticky' | 'view';
+type QueryStateKey = 'filters' | 'columns' | 'cursor' | 'direction' | 'page' | 'perPage' | 'search' | 'sort' | 'sticky' | 'view';
 type SortPayload = { column: TableColumn; direction: 'asc' | 'desc' };
 
 export type TableSlots<T extends TableRow = TableRow> = {
@@ -248,6 +248,7 @@ export type TableProps<T extends TableRow = TableRow> = {
   renderEmptyState?: TableSlots<T>['emptyState'];
   renderPagination?: TableSlots<T>['pagination'];
   renderFilter?: Record<string, CustomFilterRenderer | undefined>;
+  onPersistError?: (order: string[]) => void;
   onCustomAction?: CustomActionHandler;
   onRowClick?: (row: T, column: TableColumn | null, event: MouseEvent) => void;
   onCellClick?: (payload: CellClickPayload<T>) => void;
@@ -518,6 +519,7 @@ function TableContent<T extends TableRow>(
     renderEmptyState,
     renderPagination,
     renderFilter,
+    onPersistError,
     onCustomAction,
     onRowClick,
     onCellClick,
@@ -1272,6 +1274,12 @@ function TableContent<T extends TableRow>(
         queryUpdates.cursor = null;
       }
 
+      if (nextState.filters !== undefined) {
+        queryUpdates.filters = Object.keys(nextState.filters ?? {}).length ? JSON.stringify(nextState.filters) : null;
+        queryUpdates.page = null;
+        queryUpdates.cursor = null;
+      }
+
       if (typeof nextState.page === 'number') {
         queryUpdates.page = nextState.page <= 1 ? null : nextState.page;
         queryUpdates.cursor = null;
@@ -1514,6 +1522,7 @@ function TableContent<T extends TableRow>(
   );
 
   return (
+    <QueryVisitContext.Provider value={visitWithQuery}>
     <TableContextProvider table={tableDefinition}>
       <CustomActionProvider handler={handleCustomAction}>
         <FilterSlotsProvider slots={resolvedFilterSlots}>
@@ -1583,7 +1592,8 @@ function TableContent<T extends TableRow>(
                                   table={tableDefinition}
                                   tableApi={tableApi}
                                   onToggle={toggleColumnVisibility}
-                                  onReorder={handleReorder}
+                                  onPersistError={onPersistError}
+                                onReorder={handleReorder}
                                 />
                               ) : null}
 
@@ -1730,6 +1740,7 @@ function TableContent<T extends TableRow>(
                                 onSort={sortColumn}
                                 onStick={toggleColumnSticky}
                                 onHide={hideColumn}
+                                onPersistError={onPersistError}
                                 onReorder={handleReorder}
                                 prefix={
                                   selectable ? (
@@ -1930,6 +1941,7 @@ function TableContent<T extends TableRow>(
         </FilterSlotsProvider>
       </CustomActionProvider>
     </TableContextProvider>
+    </QueryVisitContext.Provider>
   );
 }
 

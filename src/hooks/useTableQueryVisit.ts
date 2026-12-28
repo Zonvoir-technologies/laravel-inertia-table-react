@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef } from 'react';
 import { visitUrl } from '../helpers/visitUrl';
+
+export const QueryVisitContext = createContext<((updates: Record<string, QueryValue>) => void) | null>(null);
 
 export type QueryValue = string | number | string[] | null;
 
@@ -92,9 +94,32 @@ export function useTableQueryVisit<K extends string>({
 
   const visitDirect = useCallback(
     (url: string): void => {
-      visitUrl(url, stableOnly?.length ? { only: stableOnly } : undefined);
+      if (!pendingUrlRef.current || typeof window === 'undefined') {
+        visitUrl(url, stableOnly?.length ? { only: stableOnly } : undefined);
+        return;
+      }
+      const target = new URL(url, window.location.href);
+      if (target.origin !== window.location.origin || target.pathname !== window.location.pathname) {
+        visitUrl(url, stableOnly?.length ? { only: stableOnly } : undefined);
+        return;
+      }
+      const pending = new URL(pendingUrlRef.current, window.location.origin);
+      const pagingKeys = ['page', 'cursor'].map(key => queryKey(key as K));
+      for (const key of new Set([...pending.searchParams.keys(), ...new URLSearchParams(window.location.search).keys()])) {
+        if (pagingKeys.includes(key)) continue;
+        target.searchParams.delete(key);
+        for (const value of pending.searchParams.getAll(key)) target.searchParams.append(key, value);
+      }
+      const nextUrl = target.pathname + target.search + target.hash;
+      pendingUrlRef.current = nextUrl;
+      visitUrl(nextUrl, {
+        ...(stableOnly?.length ? { only: stableOnly } : {}),
+        onFinish: () => {
+          if (pendingUrlRef.current === nextUrl) pendingUrlRef.current = null;
+        },
+      });
     },
-    [stableOnly],
+    [queryKey, stableOnly],
   );
 
   return { visitWithQuery, visitDirect };

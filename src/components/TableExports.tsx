@@ -184,9 +184,12 @@ export default function TableExports({
         method: 'POST',
         body: exportFormData(exportPayload(currentTable, exportAction)),
         credentials: 'same-origin',
-        headers: xsrfHeaders(),
+        headers: { ...xsrfHeaders(), 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, */*' },
       });
 
+      if (response.headers?.get('content-type')?.toLowerCase().includes('text/html')) {
+        throw new Error('The export could not be downloaded.');
+      }
       if (!response.ok) {
         throw new Error(`Export failed with status ${response.status}.`);
       }
@@ -236,13 +239,16 @@ export default function TableExports({
       preserveScroll: true,
       preserveState: shouldShowProcessingAlert(exportAction),
       onSuccess: (page): void => {
+        onExecuted?.({ export: exportAction });
         if (shouldShowProcessingAlert(exportAction)) {
           showExportAlert(exportAlertPayloadFromPage(page as unknown as ExportPage));
         }
       },
+      onError: (errors) => {
+        onError?.(Object.values(errors).flat().join(' ') || 'Export failed', exportAction);
+      },
       onFinish: (): void => {
         setLoadingExport(null);
-        onExecuted?.({ export: exportAction });
       },
     });
   };

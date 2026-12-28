@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useRef, useMemo, useState, type DragEvent } from 'react';
 import type { TableColumn, TableDefinition, TableResource, TableMetaValue } from '../types/table';
 import type { TableApi } from '../hooks/useTable';
 import Switch from './Switch';
@@ -38,6 +38,7 @@ export default function ToggleColumnsDropdown({
       ? reorderable
       : Boolean(table?.reorderable ?? (table?.meta?.reorderable as boolean | undefined));
 
+  const latestSave = useRef(0);
   const { persistColumnOrder, resetColumnOrder } = useColumnPersistence({
     table,
   });
@@ -141,8 +142,9 @@ export default function ToggleColumnsDropdown({
 
     applyOrder(updatedAttrs);
 
+    const requestId = ++latestSave.current;
     void persistColumnOrder(updatedAttrs).then((saved) => {
-      if (!saved && table && (table.name || table.meta?.table)) {
+      if (requestId === latestSave.current && !saved && table && (table.name || table.meta?.table)) {
         applyOrder(currentAttrs);
         onPersistError?.(updatedAttrs);
       }
@@ -151,7 +153,13 @@ export default function ToggleColumnsDropdown({
   };
 
   const handleReset = async (): Promise<void> => {
-    await resetColumnOrder();
+    const requestId = ++latestSave.current;
+    const saved = await resetColumnOrder();
+    if (requestId !== latestSave.current) return;
+    if (!saved && (table?.name || table?.meta?.table)) {
+      onPersistError?.(columns.map(column => column.attribute));
+      return;
+    }
 
     const metaCols = table?.meta?.columns;
     const originalOrder = Array.isArray(metaCols)

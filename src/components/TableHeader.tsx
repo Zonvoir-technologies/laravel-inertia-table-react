@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { TableColumn, TableDefinition, TableResource, TableSorting } from '../types/table';
 import type { TableApi } from '../hooks/useTable';
 import TableCell from './TableCell';
@@ -57,6 +57,7 @@ export default function TableHeader({
       ? reorderable
       : Boolean(table?.reorderable ?? (table?.meta?.reorderable as boolean | undefined));
 
+  const latestSave = useRef(0);
   const { persistColumnOrder } = useColumnPersistence({
     table,
   });
@@ -199,8 +200,9 @@ export default function TableHeader({
 
     applyOrder(finalOrder);
 
+    const requestId = ++latestSave.current;
     void persistColumnOrder(finalOrder).then((saved) => {
-      if (!saved && table && (table.name || table.meta?.table)) {
+      if (requestId === latestSave.current && !saved && table && (table.name || table.meta?.table)) {
         applyOrder(previousOrder);
         onPersistError?.(finalOrder);
       }
