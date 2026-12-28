@@ -559,6 +559,22 @@ describe('Code review regression fixes', () => {
     expect(result.current.isColumnVisible('email')).toBe(false);
   });
 
+  it('keeps locally shown columns when array-form state.columns transitions from undefined', () => {
+    const columns = [
+      makeTableColumn({ attribute: 'notes', visible: false }),
+      makeTableColumn({ attribute: 'email' }),
+    ];
+    const { result, rerender } = renderHook(
+      ({ stateColumns }: { stateColumns?: string[] }) =>
+        useTable(makeTableDefinition({ columns, state: { columns: stateColumns } })),
+      { initialProps: { stateColumns: undefined as string[] | undefined } },
+    );
+    act(() => result.current.setColumnVisibility('notes', true));
+    rerender({ stateColumns: ['email'] });
+    expect(result.current.isColumnVisible('notes')).toBe(true);
+    expect(result.current.isColumnVisible('email')).toBe(false);
+  });
+
   it('accepts a server search reset in a standalone hook', () => {
     const { result, rerender } = renderHook(({ search }) => useTable(makeTableDefinition({ search })), {
       initialProps: { search: 'old' },

@@ -168,7 +168,7 @@ export function useTable<T extends TableRow = TableRow>(
       const incomingStateColumns = isTableDefinition(table) ? table.state.columns : undefined;
       if (!deepEqual(prevStateColumnsRef.current as DeepEqualValue, incomingStateColumns as DeepEqualValue)) {
         const visibility = (columns: typeof incomingStateColumns, key: string) =>
-          Array.isArray(columns) ? !columns.includes(key) : columns?.[key];
+          Array.isArray(columns) ? (columns.includes(key) ? false : undefined) : columns?.[key];
         for (const key of Object.keys(columnVisibilityOverridesRef.current)) {
           if (visibility(prevStateColumnsRef.current, key) !== visibility(incomingStateColumns, key)) {
             delete columnVisibilityOverridesRef.current[key];
