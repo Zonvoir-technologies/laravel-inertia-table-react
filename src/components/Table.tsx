@@ -33,8 +33,8 @@ import {
 } from '../hooks/useTableContext';
 import { normalizeTable } from '../helpers/normalizeTable';
 import { visitUrl } from '../helpers/visitUrl';
-import { safeNavigationUrl } from '../helpers/safeUrl';
-import { columnKey, isTableDefinition } from '../helpers/tableHelpers';
+import { openExternalUrl, safeNavigationUrl } from '../helpers/safeUrl';
+import { columnKey, isModifiedClick, isTableDefinition } from '../helpers/tableHelpers';
 import { useScreenSize, type ScreenBreakpoint } from '../hooks/useScreenSize';
 import { QueryVisitContext, useTableQueryVisit, type QueryValue } from '../hooks/useTableQueryVisit';
 import type { ActiveFilterState } from '../hooks/useTableFilters';
@@ -574,13 +574,11 @@ function TableContent<T extends TableRow>(
   const [stickyOffsets, setStickyOffsets] = useState<Record<string, number>>({});
   const [stickySides, setStickySides] = useState<Record<string, 'left' | 'right'>>({});
   const [selectedRows, setSelectedRows] = useState<Set<TableRowKey>>(() => new Set<TableRowKey>());
-  /** Currently tracks page-level selection; reserved for future select-all-pages support. */
-  const [selectionMode, setSelectionMode] = useState<SelectionMode>('page');
+  const selectionMode: SelectionMode = 'page';
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
   const clearSelection = useCallback((): void => {
     setSelectedRows(new Set<TableRowKey>());
-    setSelectionMode('page');
   }, []);
 
   const localSearch = tableApi.search;
@@ -845,7 +843,8 @@ function TableContent<T extends TableRow>(
         return;
       }
 
-      if (link.target) {
+      if (link.target || isModifiedClick(event)) {
+        openExternalUrl(link.url, isModifiedClick(event) ? '_blank' : link.target || '_blank');
         return;
       }
 

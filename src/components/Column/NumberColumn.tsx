@@ -61,8 +61,9 @@ export default function NumberColumn({ column, row }: NumberColumnProps) {
       return String(value);
     }
 
+    const decimal = typeof value === 'string' ? value.trim().replace(/,/g, '') : '';
     const fixedValue: string = precision === null
-      ? String(numericValue)
+      ? (/^-?\d+(?:\.\d+)?$/.test(decimal) ? decimal : String(numericValue))
       : numericValue.toFixed(precision);
     const isNegative: boolean = fixedValue.startsWith('-');
     const unsignedValue: string = isNegative ? fixedValue.slice(1) : fixedValue;

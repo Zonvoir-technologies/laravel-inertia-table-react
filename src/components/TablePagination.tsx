@@ -16,7 +16,6 @@ type PaginationButtonLink = {
   label: string;
   ariaLabel: string;
   url: string | null;
-  active: boolean;
 };
 
 export default function TablePagination({
@@ -43,10 +42,10 @@ export default function TablePagination({
     pagination.lastPageUrl ?? numberedLinks.at(numberedLinks.length - 1)?.url ?? null;
 
   const paginationLinks: PaginationButtonLink[] = [
-    { icon: 'firstPage', label: '&laquo;', ariaLabel: tableConfig.labels.firstPage, url: onFirstPage ? null : firstPageUrl, active: false },
-    { icon: 'previousPage', label: '&lsaquo;', ariaLabel: tableConfig.labels.previousPage, url: pagination.previousPageUrl, active: false },
-    { icon: 'nextPage', label: '&rsaquo;', ariaLabel: tableConfig.labels.nextPage, url: pagination.nextPageUrl, active: false },
-    { icon: 'lastPage', label: '&raquo;', ariaLabel: tableConfig.labels.lastPage, url: onLastPage ? null : lastPageUrl, active: false },
+    { icon: 'firstPage', label: '&laquo;', ariaLabel: tableConfig.labels.firstPage, url: onFirstPage ? null : firstPageUrl },
+    { icon: 'previousPage', label: '&lsaquo;', ariaLabel: tableConfig.labels.previousPage, url: pagination.previousPageUrl },
+    { icon: 'nextPage', label: '&rsaquo;', ariaLabel: tableConfig.labels.nextPage, url: pagination.nextPageUrl },
+    { icon: 'lastPage', label: '&raquo;', ariaLabel: tableConfig.labels.lastPage, url: onLastPage ? null : lastPageUrl },
   ];
 
   const selectedRowCount = selectedRows.size;
@@ -74,7 +73,7 @@ export default function TablePagination({
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <span className="whitespace-nowrap">{pageLabel}</span>
+        <span className="whitespace-nowrap" aria-current={pagination.enabled ? "page" : undefined}>{pageLabel}</span>
         <div className="flex items-center gap-1">
           {paginationLinks.map((link) => (
             <button
@@ -82,15 +81,10 @@ export default function TablePagination({
               type="button"
               data-test="pagination-button"
               aria-label={link.ariaLabel}
-              aria-current={link.active ? 'page' : undefined}
               className={[
                 tableConfig.classes.paginationButton,
-                link.active ? 'bg-slate-100 text-slate-950' : 'bg-white text-slate-700',
-                isDark
-                  ? link.active
-                    ? 'dark:bg-slate-800 dark:text-slate-100'
-                    : 'dark:bg-slate-900 dark:text-slate-200'
-                  : '',
+                'bg-white text-slate-700',
+                isDark ? 'dark:bg-slate-900 dark:text-slate-200' : '',
               ].filter(Boolean).join(' ')}
               disabled={!link.url}
               onClick={() => onPageClick?.(link.url)}
