@@ -172,7 +172,7 @@ export default function KanbanCardList({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, paginationMode]);
+  }, [currentPage, hasMore, isLoadingMore, paginationMode]);
 
   const canDragCard = (card: KanbanCardPayload): boolean => {
     if (inFlightCardIds.has(String(card.id))) {

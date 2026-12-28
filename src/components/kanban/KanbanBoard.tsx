@@ -153,11 +153,19 @@ const KanbanBoard = forwardRef<KanbanBoardRef, KanbanBoardProps>(function Kanban
       preserveState: true,
       preserveScroll: true,
       preserveUrl: true,
+      async: true,
+      onCancel: () => {
+        if (activeLoadRef.current !== request) return;
+        loadQueueRef.current = [];
+        activeLoadRef.current = null;
+        setLoadingColumns(new Set());
+      },
       ...(onlyRef.current?.length ? { only: onlyRef.current } : {}),
       onSuccess: () => {
         succeeded = true;
       },
       onFinish: () => {
+        if (activeLoadRef.current !== request) return;
         activeLoadRef.current = null;
         setLoadingColumns((prev) => {
           if (!prev.has(request.column)) return prev;

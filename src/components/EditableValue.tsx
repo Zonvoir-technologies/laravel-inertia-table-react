@@ -201,7 +201,7 @@ export default function EditableValue({
         method: 'post',
         data,
         preserveScroll: true,
-        preserveState: false,
+        preserveState: 'errors',
         onSuccess: (): void => finish(true),
         onError: (errors: Record<string, string | string[]>): void => {
           const message = messageFromInertiaErrors(errors);

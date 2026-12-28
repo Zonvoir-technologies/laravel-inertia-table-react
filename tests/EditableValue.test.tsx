@@ -93,7 +93,7 @@ describe('EditableValue', () => {
         expect.objectContaining({
           method: 'post',
           preserveScroll: true,
-          preserveState: false,
+          preserveState: 'errors',
           data: expect.objectContaining({
             column: 'status',
             source: 'kanban',
@@ -301,7 +301,7 @@ describe('EditableValue', () => {
       expect.objectContaining({
         method: 'post',
         preserveScroll: true,
-        preserveState: false,
+        preserveState: 'errors',
         data: expect.objectContaining({
           column: 'first_name',
           source: 'table',

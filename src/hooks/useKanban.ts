@@ -489,7 +489,7 @@ export function useKanban(
               method: 'post',
               data: payload,
               preserveScroll: true,
-              preserveState: false,
+              preserveState: 'errors',
               onSuccess: (): void => finish(() => resolve({ ok: true })),
               onError: (errors: Record<string, string | string[]>): void => {
                 const firstError = Object.values(errors)[0];
