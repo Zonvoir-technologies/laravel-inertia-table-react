@@ -1,0 +1,33 @@
+# The "files" allowlist in package.json decides what is published.
+# This is a second layer in case that allowlist is ever removed.
+
+# Source, tests and scripts
+/src
+/tests
+/scripts
+/coverage
+/test-results
+
+# Tooling and configuration
+/.github
+/.review
+/.reviews
+/.depsec
+/.browser
+/smoke
+.idea
+.vscode
+eslint.config.js
+tsconfig*.json
+vite.config.ts
+vitest.config.ts
+
+# Secrets and local files
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.log
+*.tgz
+.DS_Store
