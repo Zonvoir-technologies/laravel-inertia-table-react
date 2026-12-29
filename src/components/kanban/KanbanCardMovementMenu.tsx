@@ -52,7 +52,7 @@ export default function KanbanCardMovementMenu({
             onClick={() => onMoveUp?.()}
           >
             <CommonIcon icon="heroicons:arrow-up" className="mr-1.5 h-3 w-3" />
-            Move up
+            {tableConfig.labels.moveCardUp}
           </button>
           <button
             type="button"
@@ -61,7 +61,7 @@ export default function KanbanCardMovementMenu({
             onClick={() => onMoveDown?.()}
           >
             <CommonIcon icon="heroicons:arrow-down" className="mr-1.5 h-3 w-3" />
-            Move down
+            {tableConfig.labels.moveCardDown}
           </button>
         </>
       ) : null}

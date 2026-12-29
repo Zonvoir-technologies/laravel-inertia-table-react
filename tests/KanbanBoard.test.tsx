@@ -253,7 +253,7 @@ describe('KanbanBoard & Components', () => {
         expect.objectContaining({
           method: 'post',
           preserveScroll: true,
-          preserveState: false,
+          preserveState: 'errors',
           data: expect.objectContaining({ column: 'assignee_id', source: 'kanban', value: '2' }),
         }),
       ),
@@ -730,7 +730,7 @@ describe('KanbanBoard & Components', () => {
           id: 101,
           destination: 'in_progress',
         },
-        preserveState: false,
+        preserveState: 'errors',
         preserveScroll: true,
       }),
     );

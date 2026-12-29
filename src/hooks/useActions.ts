@@ -83,7 +83,7 @@ export type UseActionsOptions = {
   selectionMode?: ActionSelectionMode;
   onCustomAction?: CustomActionHandler;
   onExecuted?: (payload: ActionExecutionPayload) => void;
-  /** Called when a custom action handler rejects or throws. */
+  /** Receives thrown or rejected custom actions and server validation errors. */
   onError?: (payload: ActionErrorPayload) => void;
 };
 
@@ -122,6 +122,26 @@ const rowKey = <T extends TableRow>(table: TableDefinition<T>, row: T): TableRow
 /**
  * Headless hook for row selection and executing link, server endpoint, and custom actions.
  */
+export function runServerAction(
+  endpoint: string,
+  action: TableAction,
+  data: { table: TableDefinition['meta']['table']; action: string; keys: TableRowKey[]; selectionMode: ActionSelectionMode; data: NonNullable<TableAction['data']> },
+  setLoadingAction: LoadingActionSetter,
+  onExecuted?: (payload: ActionExecutionPayload) => void,
+  onError?: (payload: ActionErrorPayload) => void,
+): void {
+  setLoadingAction(action.key);
+  router.visit(endpoint, {
+    method: 'post',
+    data,
+    preserveScroll: true,
+    preserveState: false,
+    onSuccess: () => { onExecuted?.({ action }); },
+    onError: (error) => { onError?.({ action, error }); },
+    onFinish: () => setLoadingAction(previous => previous === action.key ? null : previous),
+  });
+}
+
 export function useActions<T extends TableRow = TableRow>(
   table: TableResource<T> | TableDefinition<T> | undefined,
   options: UseActionsOptions = {}
@@ -235,23 +255,13 @@ export function useActions<T extends TableRow = TableRow>(
     const endpoint = sameOriginUrl(action.endpoint);
     if (!endpoint) return;
 
-    setLoadingAction(action.key);
-    router.visit(endpoint, {
-      method: 'post',
-      data: {
+    runServerAction(endpoint, action, {
         table: currentTable.meta.table,
         action: action.key,
         keys: resolvedKeys,
         selectionMode: resolvedMode,
         data: action.data ?? {}
-      },
-      preserveScroll: true,
-      preserveState: false,
-      onFinish: (): void => {
-        setLoadingAction(null);
-        optionsRef.current.onExecuted?.({ action });
-      }
-    });
+    }, setLoadingAction, optionsRef.current.onExecuted, optionsRef.current.onError);
   }, [currentTable]);
 
   return {

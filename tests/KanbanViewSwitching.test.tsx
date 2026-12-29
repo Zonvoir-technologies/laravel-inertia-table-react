@@ -199,7 +199,7 @@ describe('Kanban View Switching & Table Integration', () => {
         expect.objectContaining({
           method: 'post',
           preserveScroll: true,
-          preserveState: false,
+          preserveState: 'errors',
           data: expect.objectContaining({ column: 'status', source: 'kanban', value: 'done' }),
         }),
       ),

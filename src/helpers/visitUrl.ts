@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import type { TableMeta } from '../types/table';
 
 export type VisitUrlOptions = {
+  async?: boolean;
   replace?: boolean;
   data?: TableMeta;
   only?: string[];
@@ -12,6 +13,7 @@ export type VisitUrlOptions = {
   preserveUrl?: boolean;
   onSuccess?: () => void;
   onError?: (errors: Record<string, string | string[]>) => void;
+  onCancelToken?: (token: { cancel: () => void }) => void;
   onCancel?: () => void;
   onFinish?: () => void;
 }

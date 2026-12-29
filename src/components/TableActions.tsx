@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { router } from '@inertiajs/react';
+import { runServerAction, type ActionErrorPayload } from '../hooks/useActions';
 import type { CustomActionContext, CustomActionHandler } from '../hooks/useActions';
-import { dispatchCustomAction, useCustomActionHandler, useTableContext } from '../hooks/useTableContext';
+import { useActionErrorHandler, dispatchCustomAction, useCustomActionHandler, useTableContext } from '../hooks/useTableContext';
 import type { ButtonVariants, TableAction, TableMetaValue, TableDefinition, TableRow, TableRowKey } from '../types/table';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
@@ -27,6 +27,7 @@ export type TableActionsProps = {
   scrollLockSelector?: string;
   renderAfter?: (props: { close: () => void }) => ReactNode;
   onCustomAction?: CustomActionHandler;
+  onError?: (payload: ActionErrorPayload) => void;
   onExecuted?: (payload: ActionExecutionPayload) => void;
 };
 
@@ -41,8 +42,11 @@ export default function TableActions({
   scrollLockSelector,
   renderAfter,
   onCustomAction,
+  onError: errorHandler,
   onExecuted,
 }: TableActionsProps) {
+  const inheritedError = useActionErrorHandler();
+  const onError = errorHandler ?? inheritedError;
   const customActionHandler = useCustomActionHandler();
   const injectedTable = useTableContext();
   const tableConfig = useTableConfiguration();
@@ -55,6 +59,8 @@ export default function TableActions({
 
   const actionText = (action: TableAction): string => action.label || action.tooltip || action.key;
   const showsButtonLabel = (action: TableAction): boolean => action.showLabel !== false && Boolean(action.label);
+  const canNavigate = (action: TableAction): boolean =>
+    !isDisabled(action) && !action.confirm && (action.url?.method ?? 'get') === 'get';
   const actionUrl = (action: TableAction): string | null => safeNavigationUrl(action.url?.url);
   const isDisabled = (action: TableAction): boolean =>
     Boolean(action.disabled) ||
@@ -85,7 +91,7 @@ export default function TableActions({
     if (action.url?.url) {
       const url = actionUrl(action);
       if (!url) return;
-      if (action.url.target) {
+      if (action.url.target && (action.url.method ?? 'get') === 'get') {
         openExternalUrl(url, action.url.target);
         onExecuted?.({ action });
         return;
@@ -112,6 +118,7 @@ export default function TableActions({
         onCustomAction,
         parentHandler: customActionHandler,
         context: { selectionMode },
+        onError,
         onExecuted,
       });
 
@@ -131,36 +138,24 @@ export default function TableActions({
     const endpoint = sameOriginUrl(action.endpoint);
     if (!endpoint) return;
 
-    setLoadingAction(action.key);
-    router.visit(endpoint, {
-      method: 'post',
-      data: {
-        table: table.meta.table,
-        action: action.key,
-        keys,
-        selectionMode,
-        data: action.data ?? {},
-      },
-      preserveScroll: true,
-      preserveState: false,
-      onFinish: (): void => {
-        setLoadingAction(null);
-        onExecuted?.({ action });
-      },
-    });
+    runServerAction(endpoint, action, {
+      table: table.meta.table,
+      action: action.key,
+      keys,
+      selectionMode,
+      data: action.data ?? {},
+    }, setLoadingAction, onExecuted, onError);
   };
 
   const execute = (action: TableAction, event: MouseEvent): void => {
     event.stopPropagation();
 
-    if (action.url?.url && isModifiedClick(event)) {
-      return;
-    }
-
     if (isDisabled(action)) {
       event.preventDefault();
       return;
     }
+
+    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) return;
 
     event.preventDefault();
 
@@ -213,7 +208,8 @@ export default function TableActions({
                     <a
                       key={action.key}
                       role="menuitem"
-                      href={resolvedUrl ?? undefined}
+                      tabIndex={disabled ? -1 : 0}
+                      href={canNavigate(action) ? resolvedUrl ?? undefined : undefined}
                       target={action.url.target ?? undefined}
                       rel={action.url.target === '_blank' ? 'noopener noreferrer' : undefined}
                       download={action.url.download ? '' : undefined}
@@ -263,7 +259,7 @@ export default function TableActions({
                 size={action.icon && !showsButtonLabel(action) ? 'icon-sm' : 'sm'}
                 disabled={isDisabled(action)}
                 className={action.class ?? undefined}
-                href={actionUrl(action) ?? undefined}
+                href={canNavigate(action) ? actionUrl(action) ?? undefined : undefined}
                 target={action.url?.target ?? undefined}
                 rel={action.url?.target === '_blank' ? 'noopener noreferrer' : undefined}
                 download={action.url?.download ? '' : undefined}

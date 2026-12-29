@@ -9,12 +9,17 @@ on:
 
 jobs:
   test:
-    name: React ${{ matrix.react }} (Node 22)
+    name: React ${{ matrix.react }} / Inertia ${{ matrix.inertia }} (Node 22)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         react: ['18', '19']
+        inertia: ['2', '3']
+        exclude:
+          # @inertiajs/react 3 requires React 19 (imports React.use).
+          - react: '18'
+            inertia: '3'
 
     steps:
       - name: Checkout code
@@ -30,9 +35,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install React ${{ matrix.react }}
-        if: matrix.react == '18'
-        run: npm install --no-save react@18 react-dom@18 @types/react@18 @types/react-dom@18
+      - name: Install matrix peers
+        run: |
+          npm install --no-save --legacy-peer-deps react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }} @inertiajs/react@${{ matrix.inertia }} @inertiajs/core@${{ matrix.inertia }}
 
       - name: Typecheck
         run: npm run typecheck
@@ -41,24 +46,27 @@ jobs:
         run: npm run lint
 
       - name: Run Vitest tests
-        run: npm run test
+        run: npm run test:coverage
+
+      - name: Exercise the real router and infinite scrolling in Chromium
+        run: |
+          npm install --prefix .browser --no-save playwright@1.61.1
+          .browser/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=.browser/node_modules node scripts/inertia-browser.mjs
 
       - name: Build production distribution
         run: npm run build
 
-      - name: Verify declared export targets exist
+      - name: Check packed module and declaration entry points
         run: |
-          test -f dist/zonvoir-table.js || { echo "Missing dist/zonvoir-table.js"; exit 1; }
-          test -f dist/zonvoir-table.cjs || { echo "Missing dist/zonvoir-table.cjs"; exit 1; }
-          test -f dist/index.d.ts || { echo "Missing dist/index.d.ts"; exit 1; }
-
-      - name: Verify ESM and CJS entrypoints have valid declarations
-        run: |
-          node -e "const fs=require('fs'); const dts=fs.readFileSync('dist/index.d.ts','utf8'); if (dts.includes(\"@inertiajs/core\")) { throw new Error('Public declarations must not import @inertiajs/core'); }"
-          node -e "const fs=require('fs'); const esm=fs.readFileSync('dist/zonvoir-table.js','utf8'); const cjs=fs.readFileSync('dist/zonvoir-table.cjs','utf8'); if (!esm.length || !cjs.length) throw new Error('Empty bundle output');"
-
-      - name: Packaging dry-run
-        run: npm pack --dry-run
+          archive=$(npm pack --silent)
+          name=$(node -p "require('./package.json').name")
+          mkdir -p "smoke/node_modules/$name"
+          tar xzf "$archive" -C "smoke/node_modules/$name" --strip-components=1
+          (cd smoke && node --input-type=module -e "import { Table } from '$name'; if (!Table) process.exit(1)")
+          (cd smoke && node -e "if (!require('$name').Table) process.exit(1)")
+          npx --yes publint
+          npx --yes @arethetypeswrong/cli --pack --profile node16
 
   release-readiness:
     name: Release Readiness

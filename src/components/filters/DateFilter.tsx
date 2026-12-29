@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../../config/tableConfig';
 import CommonSelect from '../Common/CommonSelect';
 import CommonDatepicker, { type PresetItem } from '../Common/CommonDatepicker';
 import CommonDateRangePicker from '../Common/CommonDateRangePicker';
@@ -43,6 +44,7 @@ export default function DateFilter({
     onEnter,
   });
 
+  const tableConfig = useTableConfiguration();
   const isTimeEnabled = definition.type === 'datetime' || Boolean(definition.enableTime);
 
   const updateDatepickerValue = (val: string, index: number) => {
@@ -97,7 +99,7 @@ export default function DateFilter({
               className={clearButtonClass}
               onClick={() => onChange?.(null)}
             >
-              Clear
+              {tableConfig.labels.clear}
             </button>
           ) : null}
         </div>
@@ -108,7 +110,7 @@ export default function DateFilter({
           followTableTheme
           value={comparator}
           options={definition.comparators}
-          ariaLabel="Filter comparator"
+          ariaLabel={tableConfig.labels.filterComparator}
           compact={compact}
           onChange={changeComparator}
         />
@@ -118,10 +120,10 @@ export default function DateFilter({
             <input
               type="checkbox"
               checked={isNull}
-              aria-label={`${definition.label} is null`}
+              aria-label={`${definition.label} ${tableConfig.labels.isNull}`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
-            Null value
+            {tableConfig.labels.nullValue}
           </label>
         ) : null}
 
@@ -140,9 +142,9 @@ export default function DateFilter({
                 weekStartsOn={definition.weekStartsOn}
                 clearable={definition.clearable ?? true}
                 compact={compact}
-                ariaLabelStart="Filter value 1"
-                ariaLabelEnd="Filter value 2"
-                placeholder="Select date range..."
+                ariaLabelStart={`${tableConfig.labels.filterValue} 1`}
+                ariaLabelEnd={`${tableConfig.labels.filterValue} 2`}
+                placeholder={tableConfig.labels.dateRangePlaceholder}
                 onChange={updateDateRangeValue}
                 onPresetSelect={handlePresetSelect}
                 onKeyDown={(e) => {
@@ -167,13 +169,13 @@ export default function DateFilter({
                   weekStartsOn={definition.weekStartsOn}
                   clearable={definition.clearable ?? true}
                   compact={compact}
-                  ariaLabel={count > 1 ? `Filter value ${index + 1}` : 'Filter value'}
+                  ariaLabel={count > 1 ? `${tableConfig.labels.filterValue} ${index + 1}` : tableConfig.labels.filterValue}
                   placeholder={
                     count > 1
                       ? index === 0
-                        ? 'From date...'
-                        : 'To date...'
-                      : `Filter ${definition.label.toLowerCase()}...`
+                        ? tableConfig.labels.fromDate
+                        : tableConfig.labels.toDate
+                      : `${tableConfig.labels.filterPrompt} ${definition.label.toLowerCase()}...`
                   }
                   onChange={(val) => updateDatepickerValue(val, index)}
                   onPresetSelect={handlePresetSelect}

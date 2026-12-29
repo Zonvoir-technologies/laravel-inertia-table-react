@@ -120,7 +120,7 @@ describe('useActions', () => {
       '/action',
       expect.objectContaining({ method: 'post', data: expect.objectContaining({ table: 'UsersTable', keys: ['a'] }) }),
     );
-    const options = vi.mocked(router.visit).mock.calls[0][1] as { onFinish: () => void };
+    const options = vi.mocked(router.visit).mock.calls[0][1] as { onSuccess: () => void; onFinish: () => void };
     act(() => options.onFinish());
     expect(result.current.loadingAction).toBeNull();
   });
@@ -196,7 +196,8 @@ describe('useActions remaining branches', () => {
         data: expect.objectContaining({ keys: [], selectionMode: 'page', data: {} }),
       }),
     );
-    const visitOptions = vi.mocked(router.visit).mock.calls.at(-1)?.[1] as { onFinish: () => void };
+    const visitOptions = vi.mocked(router.visit).mock.calls.at(-1)?.[1] as { onSuccess: () => void; onFinish: () => void };
+    act(() => visitOptions.onSuccess());
     act(() => visitOptions.onFinish());
     expect(result.current.isPerformingAction).toBe(false);
     expect(onExecuted).toHaveBeenCalledWith({ action: expect.objectContaining({ key: 'archive' }) });

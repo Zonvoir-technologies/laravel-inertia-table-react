@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../../config/tableConfig';
 import CommonSelect from '../Common/CommonSelect';
 import { useFilterField } from './useFilterField';
 import type { FilterDefinition, FilterDraftState } from '../../hooks/useTableFilters';
@@ -17,6 +18,7 @@ export default function NumericFilter({
   onChange,
   onEnter,
 }: NumericFilterProps) {
+  const tableConfig = useTableConfiguration();
   const {
     comparator,
     count,
@@ -67,7 +69,7 @@ export default function NumericFilter({
               className={clearButtonClass}
               onClick={() => onChange?.(null)}
             >
-              Clear
+              {tableConfig.labels.clear}
             </button>
           ) : null}
         </div>
@@ -78,7 +80,7 @@ export default function NumericFilter({
           followTableTheme
           value={comparator}
           options={definition.comparators}
-          ariaLabel="Filter comparator"
+          ariaLabel={tableConfig.labels.filterComparator}
           compact={compact}
           onChange={changeComparator}
         />
@@ -88,10 +90,10 @@ export default function NumericFilter({
             <input
               type="checkbox"
               checked={isNull}
-              aria-label={`${definition.label} is null`}
+              aria-label={`${definition.label} ${tableConfig.labels.isNullAria}`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
-            Null value
+            {tableConfig.labels.nullValue}
           </label>
         ) : null}
 
@@ -103,8 +105,8 @@ export default function NumericFilter({
                 value={String(valueAt(index) ?? '')}
                 type="number"
                 step="any"
-                aria-label={count > 1 ? `Filter value ${index + 1}` : 'Filter value'}
-                placeholder={`Filter ${definition.label.toLowerCase()}...`}
+                aria-label={count > 1 ? `${tableConfig.labels.filterValue} ${index + 1}` : tableConfig.labels.filterValue}
+                placeholder={`${tableConfig.labels.filterPrompt} ${definition.label.toLowerCase()}...`}
                 className={inputClass}
                 onChange={(e) => updateInput(e, index)}
                 onKeyDown={(e) => {

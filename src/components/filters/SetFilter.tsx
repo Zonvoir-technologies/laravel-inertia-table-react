@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../../config/tableConfig';
 import CommonSelect, { type SelectValue } from '../Common/CommonSelect';
 import { useFilterField } from './useFilterField';
 import type {
@@ -21,6 +22,7 @@ export default function SetFilter({
   onChange,
   onEnter,
 }: SetFilterProps) {
+  const tableConfig = useTableConfiguration();
   const {
     comparator,
     multiple,
@@ -87,7 +89,7 @@ export default function SetFilter({
               className={clearButtonClass}
               onClick={() => onChange?.(null)}
             >
-              Clear
+              {tableConfig.labels.clear}
             </button>
           ) : null}
         </div>
@@ -99,7 +101,7 @@ export default function SetFilter({
             followTableTheme
             value={comparator}
             options={definition.comparators}
-            ariaLabel="Filter comparator"
+            ariaLabel={tableConfig.labels.filterComparator}
             compact={compact}
             onChange={changeComparator}
           />
@@ -110,10 +112,10 @@ export default function SetFilter({
             <input
               type="checkbox"
               checked={isNull}
-              aria-label={`${definition.label} is null`}
+              aria-label={`${definition.label} ${tableConfig.labels.isNullAria}`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
-            Null value
+            {tableConfig.labels.nullValue}
           </label>
         ) : null}
 
@@ -125,8 +127,8 @@ export default function SetFilter({
             multiple={multiple}
             searchable={definition.searchable}
             useIndexValue={true}
-            ariaLabel={multiple ? 'Filter values' : 'Filter value'}
-            placeholder={multiple ? 'Select values...' : 'Select a value'}
+            ariaLabel={multiple ? tableConfig.labels.filterValues : tableConfig.labels.filterValue}
+            placeholder={multiple ? tableConfig.labels.selectValues : tableConfig.labels.selectValue}
             compact={compact}
             onChange={onSetFilterChange}
           />

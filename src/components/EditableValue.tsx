@@ -1,3 +1,4 @@
+import { useTableConfiguration } from '../config/tableConfig';
 import { router } from '@inertiajs/react';
 import {
   useEffect,
@@ -51,14 +52,14 @@ export type EditableValueProps = {
 const valuesMatch = (left: TableCellValue, right: TableCellValue): boolean =>
   left === right || (left !== null && left !== undefined && right !== null && right !== undefined && String(left) === String(right));
 
-const messageFromInertiaErrors = (errors: Record<string, string | string[]>): string => {
-  const validation = errors.value;
+const messageFromInertiaErrors = (errors: Record<string, string | string[]>, fallback: string): string => {
+  const validation = errors.value ?? Object.values(errors)[0];
 
   return Array.isArray(validation)
-    ? String(validation[0] ?? 'Unable to update this value.')
+    ? String(validation[0] ?? fallback)
     : typeof validation === 'string'
       ? validation
-      : 'Unable to update this value.';
+      : fallback;
 };
 
 export default function EditableValue({
@@ -78,6 +79,7 @@ export default function EditableValue({
   const [draft, setDraft] = useState<string | number>('');
   const [search, setSearch] = useState('');
   const [editingInline, setEditingInline] = useState(false);
+  const tableConfig = useTableConfiguration();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -201,10 +203,10 @@ export default function EditableValue({
         method: 'post',
         data,
         preserveScroll: true,
-        preserveState: false,
+        preserveState: 'errors',
         onSuccess: (): void => finish(true),
         onError: (errors: Record<string, string | string[]>): void => {
-          const message = messageFromInertiaErrors(errors);
+          const message = messageFromInertiaErrors(errors, tableConfig.labels.editFailed);
           setErrorMessage(message);
           onError?.(message);
           finish(false);
@@ -212,7 +214,7 @@ export default function EditableValue({
         onCancel: (): void => finish(false),
         onFinish: (): void => {
           if (settled) return;
-          const message = 'Unable to update this value.';
+          const message = tableConfig.labels.editFailed;
           setErrorMessage(message);
           onError?.(message);
           finish(false);
@@ -235,10 +237,10 @@ export default function EditableValue({
 
     const responseData = await response.json().catch(() => null);
     const message = responseData?.errors
-      ? messageFromInertiaErrors(responseData.errors)
-      : (responseData?.message ?? `Unable to update this value (status ${response.status}).`);
+      ? messageFromInertiaErrors(responseData.errors, tableConfig.labels.editFailed)
+      : (responseData?.message ?? `${tableConfig.labels.invalidEdit} (status ${response.status}).`);
     setErrorMessage(message);
-    onError?.(message ?? 'Unable to update this value.');
+    onError?.(message ?? tableConfig.labels.editFailed);
     return false;
   };
 
@@ -246,18 +248,21 @@ export default function EditableValue({
     const current = editor;
     const recordId = row._edit_key ?? row._primary_key ?? row.id;
     if (!current?.endpoint || !tableClass || recordId === null || recordId === undefined) {
-      onError?.('This editable field is missing its update configuration.');
+      setErrorMessage(tableConfig.labels.editMissing);
+      onError?.(tableConfig.labels.editMissing);
       return false;
     }
 
     const endpoint = sameOriginUrl(current.endpoint);
     if (!endpoint) {
-      onError?.('The update endpoint must use the same origin.');
+      setErrorMessage(tableConfig.labels.editOrigin);
+      onError?.(tableConfig.labels.editOrigin);
       return false;
     }
 
     if (current.type === 'image-url' && nextValue && !safeImageUrl(String(nextValue))) {
-      onError?.('Image URLs must use a supported and safe URL scheme.');
+      setErrorMessage(tableConfig.labels.editImage);
+      onError?.(tableConfig.labels.editImage);
       return false;
     }
 
@@ -284,7 +289,7 @@ export default function EditableValue({
       }
       return saved;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to update this value.';
+      const message = error instanceof Error ? error.message : tableConfig.labels.editFailed;
       setErrorMessage(message);
       onError?.(message);
       return false;
@@ -394,6 +399,12 @@ export default function EditableValue({
     }
   };
 
+  const editableError = errorMessage ? (
+    <span id={errorId} role="alert" data-test="editable-error" className="text-xs text-red-600 dark:text-red-400">
+      {errorMessage}
+    </span>
+  ) : null;
+
   const renderSlotContent = () =>
     typeof children === 'function' ? children({ row: displayRow, value }) : children;
 
@@ -409,7 +420,8 @@ export default function EditableValue({
           type="button"
           className="inline-flex min-w-0 items-center text-left cursor-pointer disabled:cursor-wait disabled:opacity-60"
           disabled={saving}
-          aria-label={`Edit ${column.label}`}
+          aria-label={`${tableConfig.labels.editValue} ${column.label}`}
+          aria-describedby={errorMessage ? errorId : undefined}
           data-test={`editable-${columnAttr}`}
           onClick={(e) => {
             void handleDirect(e);
@@ -438,7 +450,8 @@ export default function EditableValue({
               type="button"
               className="inline-flex min-w-0 items-center text-left cursor-pointer disabled:cursor-wait disabled:opacity-60"
               disabled={saving}
-              aria-label={`Edit ${column.label}`}
+              aria-label={`${tableConfig.labels.editValue} ${column.label}`}
+              aria-describedby={errorMessage ? errorId : undefined}
               data-test={`editable-${columnAttr}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -456,7 +469,8 @@ export default function EditableValue({
             type="button"
             className="inline-flex min-w-0 items-center text-left cursor-text disabled:cursor-wait disabled:opacity-60"
             disabled={saving}
-            aria-label={`Edit ${column.label}`}
+            aria-label={`${tableConfig.labels.editValue} ${column.label}`}
+            aria-describedby={errorMessage ? errorId : undefined}
             data-test={`editable-${columnAttr}`}
             onClick={startInlineEdit}
           >
@@ -474,7 +488,7 @@ export default function EditableValue({
               ].filter(Boolean).join(' ')}
               size={inlineInputSize}
               disabled={saving}
-              aria-label={`Edit ${column.label}`}
+              aria-label={`${tableConfig.labels.editValue} ${column.label}`}
               aria-invalid={errorMessage ? 'true' : undefined}
               aria-describedby={errorMessage ? errorId : undefined}
               data-test="editable-input"
@@ -487,30 +501,22 @@ export default function EditableValue({
               }}
               onKeyDown={handleInlineKeydown}
             />
-            {errorMessage ? (
-              <p
-                id={errorId}
-                role="alert"
-                data-test="editable-error"
-                className="mt-0.5 text-xs font-normal text-red-600 dark:text-red-400"
-              >
-                {errorMessage}
-              </p>
-            ) : null}
+            {editableError}
           </span>
         )
       ) : interactive ? (
         <CommonDropdown
           align="start"
           width={dropdownWidth}
-          ariaLabel={`Edit ${column.label}`}
+          ariaLabel={`${tableConfig.labels.editValue} ${column.label}`}
           scrollLockSelector={source === 'kanban' ? '.zt-kanban-card-list' : undefined}
           renderTrigger={({ toggle }) => (
             <button
               type="button"
               className="inline-flex min-w-0 items-center text-left cursor-pointer disabled:cursor-wait disabled:opacity-60"
               disabled={saving}
-              aria-label={`Edit ${column.label}`}
+              aria-label={`${tableConfig.labels.editValue} ${column.label}`}
+              aria-describedby={errorMessage ? errorId : undefined}
               data-test={`editable-${columnAttr}`}
               onClick={(e) => openDropdown(toggle, e)}
             >
@@ -526,8 +532,8 @@ export default function EditableValue({
                     value={search}
                     type="search"
                     className="mb-1.5 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[var(--zt-primary,#64748b)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    placeholder="Search..."
-                    aria-label={`Search ${column.label}`}
+                    placeholder={tableConfig.labels.search}
+                    aria-label={`${tableConfig.labels.search.replace(/\.\.\.$/, '')} ${column.label}`}
                     data-test="editable-option-search"
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -575,19 +581,10 @@ export default function EditableValue({
                     );
                   })}
                   {filteredOptions.length === 0 ? (
-                    <div className="px-2.5 py-3 text-xs text-slate-400">No options found.</div>
+                    <div className="px-2.5 py-3 text-xs text-slate-400">{tableConfig.labels.emptyOptions}</div>
                   ) : null}
                 </div>
-                {errorMessage ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    data-test="editable-error"
-                    className="mt-1 px-2 text-xs text-red-600 dark:text-red-400"
-                  >
-                    {errorMessage}
-                  </p>
-                ) : null}
+                {editableError}
               </div>
             ) : (
               <div className="space-y-2 p-3" data-test="editable-input-popover">
@@ -637,16 +634,7 @@ export default function EditableValue({
                     onKeyDown={(e) => handleInputKeydown(e, close)}
                   />
                 )}
-                {errorMessage ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    data-test="editable-error"
-                    className="text-xs text-red-600 dark:text-red-400"
-                  >
-                    {errorMessage}
-                  </p>
-                ) : null}
+                {editableError}
                 <div className="flex justify-end">
                   <button
                     type="button"
@@ -657,7 +645,7 @@ export default function EditableValue({
                       void saveAndClose(close);
                     }}
                   >
-                    {saving ? 'Saving…' : 'Save'}
+                    {saving ? tableConfig.labels.saving : tableConfig.labels.save}
                   </button>
                 </div>
               </div>
@@ -667,6 +655,7 @@ export default function EditableValue({
       ) : (
         renderSlotContent()
       )}
+      {(!interactive || editor?.emit || !persists || ['boolean', 'date', 'datetime-local'].includes(editor?.type ?? '')) && editableError}
     </span>
   );
 }

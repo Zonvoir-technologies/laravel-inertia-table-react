@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent } from 'react';
-import { router } from '@inertiajs/react';
+import { runServerAction, type ActionErrorPayload } from '../hooks/useActions';
 import type { CustomActionHandler } from '../hooks/useActions';
-import { dispatchCustomAction, useCustomActionHandler } from '../hooks/useTableContext';
+import { useActionErrorHandler, dispatchCustomAction, useCustomActionHandler } from '../hooks/useTableContext';
 import type { TableAction, TableMetaValue, TableDefinition, TableRow, TableRowKey } from '../types/table';
 import { visitUrl } from '../helpers/visitUrl';
 import { openExternalUrl, safeNavigationUrl, sameOriginUrl } from '../helpers/safeUrl';
@@ -22,6 +22,7 @@ export type TableBulkActionsProps = {
   selectionMode?: SelectionMode;
   dropdown?: boolean;
   onCustomAction?: CustomActionHandler;
+  onError?: (payload: ActionErrorPayload) => void;
   onExecuted?: (payload: BulkActionExecutionPayload) => void;
 };
 
@@ -32,8 +33,11 @@ export default function TableBulkActions({
   selectedKeys = [],
   selectionMode = 'page',
   onCustomAction,
+  onError: errorHandler,
   onExecuted,
 }: TableBulkActionsProps) {
+  const inheritedError = useActionErrorHandler();
+  const onError = errorHandler ?? inheritedError;
   const customActionHandler = useCustomActionHandler();
   const tableConfig = useTableConfiguration();
 
@@ -43,6 +47,8 @@ export default function TableBulkActions({
   const visibleActions = actions.filter((action: TableAction): boolean => !action.hidden);
 
   const actionText = (action: TableAction): string => action.label || action.tooltip || action.key;
+  const canNavigate = (action: TableAction): boolean =>
+    !isDisabled(action) && !action.confirm && (action.url?.method ?? 'get') === 'get';
   const actionUrl = (action: TableAction): string | null => safeNavigationUrl(action.url?.url);
   const isDisabled = (action: TableAction): boolean =>
     Boolean(action.disabled) || selectedKeys.length === 0 || loadingAction === action.key;
@@ -63,7 +69,7 @@ export default function TableBulkActions({
     if (action.url?.url) {
       const url = actionUrl(action);
       if (!url) return;
-      if (action.url.target) {
+      if (action.url.target && (action.url.method ?? 'get') === 'get') {
         openExternalUrl(url, action.url.target);
         onExecuted?.({ action });
         return;
@@ -90,6 +96,7 @@ export default function TableBulkActions({
         onCustomAction,
         parentHandler: customActionHandler,
         context: { selectionMode },
+        onError,
         onExecuted,
       });
 
@@ -103,36 +110,24 @@ export default function TableBulkActions({
     const endpoint = sameOriginUrl(action.endpoint);
     if (!endpoint) return;
 
-    setLoadingAction(action.key);
-    router.visit(endpoint, {
-      method: 'post',
-      data: {
-        table: table.meta.table,
-        action: action.key,
-        keys,
-        selectionMode,
-        data: action.data ?? {},
-      },
-      preserveScroll: true,
-      preserveState: false,
-      onFinish: (): void => {
-        setLoadingAction(null);
-        onExecuted?.({ action });
-      },
-    });
+    runServerAction(endpoint, action, {
+      table: table.meta.table,
+      action: action.key,
+      keys,
+      selectionMode,
+      data: action.data ?? {},
+    }, setLoadingAction, onExecuted, onError);
   };
 
   const execute = (action: TableAction, event: MouseEvent): void => {
     event.stopPropagation();
 
-    if (action.url?.url && isModifiedClick(event)) {
-      return;
-    }
-
     if (isDisabled(action)) {
       event.preventDefault();
       return;
     }
+
+    if (canNavigate(action) && action.url?.url && isModifiedClick(event)) return;
 
     event.preventDefault();
 
@@ -171,7 +166,7 @@ export default function TableBulkActions({
                 type={action.url?.url ? undefined : 'button'}
                 size="sm"
                 role="menuitem"
-                href={actionUrl(action) ?? undefined}
+                href={canNavigate(action) ? actionUrl(action) ?? undefined : undefined}
                 target={action.url?.target ?? undefined}
                 rel={action.url?.target === '_blank' ? 'noopener noreferrer' : undefined}
                 download={action.url?.download ? '' : undefined}

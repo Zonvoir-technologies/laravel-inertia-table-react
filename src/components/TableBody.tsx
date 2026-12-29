@@ -1,9 +1,7 @@
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { CellUpdatedPayload, TableCellValue, TableColumn, TableDefinition, TableRow, TableRowKey } from '../types/table';
-import { columnKey } from '../helpers/tableHelpers';
-import CellValue from './CellValue';
-import EditableValue from './EditableValue';
-import TableCell, { type CellClickPayload } from './TableCell';
+import { TableRowCells } from './MemoTableRowCells';
+import type { CellClickPayload } from './TableCell';
 import TableRowComponent from './TableRow';
 import { useTableConfiguration } from '../config/tableConfig';
 
@@ -52,9 +50,6 @@ export default function TableBody<T extends TableRow>({
 }: TableBodyProps<T>) {
   const tableConfig = useTableConfiguration();
 
-  const hasEditor = (row: T, column: TableColumn): boolean =>
-    Boolean(column.editor || row._column_editing?.[columnKey(column)]);
-
   const columnFromEvent = (event: MouseEvent): TableColumn | null => {
     const target: Element | null = event.target instanceof Element ? event.target : null;
     const cell: HTMLElement | null | undefined = target?.closest<HTMLElement>('[data-column]');
@@ -81,9 +76,6 @@ export default function TableBody<T extends TableRow>({
     onRowClick?.(payload.row, columnFromEvent(payload.event), payload.event);
   };
 
-  const cellValueFor = (row: T, column: TableColumn, rowIndex: number): TableCellValue =>
-    (column.type === 'serial-number' ? rowNumberStart + rowIndex : row[columnKey(column)]) as TableCellValue;
-
   return (
     <tbody className={tableConfig.classes.tbody}>
       {rows.map((row, rowIndex) => (
@@ -97,63 +89,27 @@ export default function TableBody<T extends TableRow>({
           ) : (
             <>
               {renderRowPrefix?.({ row, rowIndex })}
-              {columns.map((column) => {
-                const value = cellValueFor(row, column, rowIndex);
-                const cellRenderer = renderCells?.[column.attribute] ?? renderCells?.[`cell(${column.attribute})`];
-                return (
-                  <TableCell
-                    key={column.attribute}
-                    column={column}
-                    row={row}
-                    value={value}
-                    clickable
-                    autoVisit={autoVisit}
-                    hasClickListener={hasCellClickListener}
-                    stickyOffset={stickyOffsets[column.attribute]}
-                    stickySide={stickySides[column.attribute]}
-                    onClick={emitCellClick}
-                  >
-                    {cellRenderer ? (
-                      cellRenderer({ column, row, rowIndex, value })
-                    ) : hasEditor(row, column) ? (
-                      <EditableValue
-                        column={column}
-                        row={row}
-                        tableClass={typeof table?.meta?.table === 'string' ? table.meta.table : null}
-                        tableName={table?.name}
-                        autoVisit={autoVisit}
-                        onInteraction={(event: MouseEvent | ReactKeyboardEvent) =>
-                          emitCellClick({
-                            name: row._column_editing?.[columnKey(column)]?.emit ?? column.editor?.emit ?? 'cell-click',
-                            row,
-                            column,
-                            value,
-                            event: event as MouseEvent,
-                          })
-                        }
-                        onUpdated={(payload) => onCellUpdated?.({ row, column, ...payload })}
-                        onError={(message) => onEditError?.(message)}
-                      >
-                        {({ row: editedRow }) => (
-                          <CellValue
-                            column={column}
-                            row={editedRow}
-                            rowIndex={rowIndex}
-                            rowNumberStart={rowNumberStart}
-                          />
-                        )}
-                      </EditableValue>
-                    ) : (
-                      <CellValue
-                        column={column}
-                        row={row}
-                        rowIndex={rowIndex}
-                        rowNumberStart={rowNumberStart}
-                      />
-                    )}
-                  </TableCell>
-                );
-              })}
+              <TableRowCells
+                row={row}
+                rowIndex={rowIndex}
+                visibleColumns={columns}
+                selectable={false}
+                isSelected={false}
+                isSelectionDisabled={false}
+                selectionCellClass=""
+                selectRowLabel=""
+                rowNumberStart={rowNumberStart}
+                autoVisit={autoVisit}
+                hasCellClickListener={hasCellClickListener}
+                stickyOffsets={stickyOffsets}
+                stickySides={stickySides}
+                tableClass={typeof table?.meta?.table === 'string' ? table.meta.table : null}
+                tableName={table?.name}
+                resolvedCellRenderers={renderCells ?? {}}
+                onCellClick={emitCellClick}
+                onCellUpdated={onCellUpdated}
+                onEditError={onEditError}
+              />
             </>
           )}
         </TableRowComponent>

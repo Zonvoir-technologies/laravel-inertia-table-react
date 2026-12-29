@@ -90,7 +90,7 @@ export default function TextFilter({
             <input
               type="checkbox"
               checked={isNull}
-              aria-label={`${definition.label} is null`}
+              aria-label={`${definition.label} ${tableConfig.labels.isNullAria}`}
               onChange={(e) => update(e.target.checked ? null : '')}
             />
             {tableConfig.labels.nullValue}
@@ -104,8 +104,8 @@ export default function TextFilter({
                 key={index}
                 value={String(valueAt(index) ?? '')}
                 type="text"
-                aria-label={count > 1 ? `Filter value ${index + 1}` : 'Filter value'}
-                placeholder={`Filter ${definition.label.toLowerCase()}...`}
+                aria-label={count > 1 ? `${tableConfig.labels.filterValue} ${index + 1}` : tableConfig.labels.filterValue}
+                placeholder={`${tableConfig.labels.filterPrompt} ${definition.label.toLowerCase()}...`}
                 className={inputClass}
                 onChange={(e) => updateInput(e, index)}
                 onKeyDown={(e) => {

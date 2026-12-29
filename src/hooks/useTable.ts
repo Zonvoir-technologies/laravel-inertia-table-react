@@ -85,9 +85,9 @@ function buildStateFromTable<T extends TableRow>(
   }));
   const stateColumns = tableDefinition.state.columns;
   const tableVisibility: Record<string, boolean> =
-    stateColumns && typeof stateColumns === 'object' && !Array.isArray(stateColumns)
-      ? (stateColumns as Record<string, boolean>)
-      : {};
+    Array.isArray(stateColumns)
+      ? Object.fromEntries(stateColumns.map(key => [key, false]))
+      : stateColumns ?? {};
 
   const stickyColumns: string[] | null = Array.isArray(tableDefinition.state.sticky)
     ? tableDefinition.state.sticky
@@ -131,16 +131,18 @@ function buildStateFromTable<T extends TableRow>(
  *
  * Copies the server payload into local state and exposes stable mutators.
  * URL synchronization is handled by `<Table />` rather than this hook.
- * Pending local search updates are preserved while earlier server responses arrive.
+ * Table opts into pending search protection. Standalone hooks follow server resets by default.
  */
 export function useTable<T extends TableRow = TableRow>(
-  table: TableDefinition<T>
+  table: TableDefinition<T>,
+  protectSearch?: boolean
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
   table: TableResource<T>
 ): TableApi<T>;
 export function useTable<T extends TableRow = TableRow>(
-  table: TableResource<T> | TableDefinition<T>
+  table: TableResource<T> | TableDefinition<T>,
+  protectSearch = false
 ): TableApi<T> {
   const columnVisibilityOverridesRef = useRef<Record<string, boolean>>({});
   const loadingRef = useRef<boolean>(false);
@@ -165,8 +167,14 @@ export function useTable<T extends TableRow = TableRow>(
       prevTableRef.current = table;
       const incomingStateColumns = isTableDefinition(table) ? table.state.columns : undefined;
       if (!deepEqual(prevStateColumnsRef.current as DeepEqualValue, incomingStateColumns as DeepEqualValue)) {
+        const visibility = (columns: typeof incomingStateColumns, key: string) =>
+          Array.isArray(columns) ? (columns.includes(key) ? false : undefined) : columns?.[key];
+        for (const key of Object.keys(columnVisibilityOverridesRef.current)) {
+          if (visibility(prevStateColumnsRef.current, key) !== visibility(incomingStateColumns, key)) {
+            delete columnVisibilityOverridesRef.current[key];
+          }
+        }
         prevStateColumnsRef.current = incomingStateColumns;
-        columnVisibilityOverridesRef.current = {};
       }
       const nextState = buildStateFromTable(table, columnVisibilityOverridesRef.current, loadingRef.current);
       if (pendingSearchRef.current !== null) {
@@ -198,13 +206,13 @@ export function useTable<T extends TableRow = TableRow>(
   }, []);
 
   const setSearch = useCallback((value: string): void => {
-    pendingSearchRef.current = value;
+    pendingSearchRef.current = protectSearch ? value : null;
     setState((prev) => {
       const next = { ...prev, search: value };
       stateRef.current = next;
       return next;
     });
-  }, []);
+  }, [protectSearch]);
 
   const setSort = useCallback((column: string | null, direction: 'asc' | 'desc' | null = null): void => {
     setState((prev) => {

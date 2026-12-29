@@ -1,6 +1,8 @@
+import { ColumnOrderContext, useColumnOrderController } from './useColumnReorder';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import {
   performCustomAction,
+  type ActionErrorPayload,
   type ActionExecutionPayload,
   type CustomActionContext,
   type CustomActionHandler,
@@ -20,9 +22,10 @@ export function TableContextProvider<T extends TableRow>({
   table: TableDefinition<T>;
   children: ReactNode;
 }) {
+  const controller = useColumnOrderController(table as TableDefinition);
   return (
     <TableContext.Provider value={table as TableDefinition}>
-      {children}
+      <ColumnOrderContext.Provider value={controller}>{children}</ColumnOrderContext.Provider>
     </TableContext.Provider>
   );
 }
@@ -39,16 +42,21 @@ export type NestedCustomActionHandler = (
 
 const CustomActionContextInstance = createContext<NestedCustomActionHandler | null>(null);
 
+const ActionErrorContext = createContext<((payload: ActionErrorPayload) => void) | undefined>(undefined);
+export const useActionErrorHandler = () => useContext(ActionErrorContext);
+
 export function CustomActionProvider({
+  onError,
   handler,
   children,
 }: {
   handler: NestedCustomActionHandler;
+  onError?: (payload: ActionErrorPayload) => void;
   children: ReactNode;
 }) {
   return (
     <CustomActionContextInstance.Provider value={handler}>
-      {children}
+      <ActionErrorContext.Provider value={onError}>{children}</ActionErrorContext.Provider>
     </CustomActionContextInstance.Provider>
   );
 }
@@ -124,6 +132,7 @@ type DispatchCustomActionOptions = {
   onCustomAction?: CustomActionHandler;
   parentHandler: NestedCustomActionHandler | null;
   context?: CustomActionContext;
+  onError?: (payload: ActionErrorPayload) => void;
   onExecuted?: (payload: ActionExecutionPayload) => void;
 };
 
@@ -133,17 +142,21 @@ export const dispatchCustomAction = (options: DispatchCustomActionOptions): void
     options.keys,
     options.setLoadingAction,
     (action, keys, onFinish, context) => {
-      options.onCustomAction?.(action, keys, onFinish, context);
+      const childResult = options.onCustomAction?.(action, keys, onFinish, context);
 
       if (options.parentHandler) {
-        return options.parentHandler(action, keys, onFinish, context, options.hasChildListener);
+        const parentResult = options.parentHandler(action, keys, onFinish, context, options.hasChildListener);
+        if (childResult && parentResult) return Promise.all([childResult, parentResult]).then(() => undefined);
+        return childResult || parentResult;
       }
 
+      if (childResult) return childResult;
       if (!options.hasChildListener) {
         onFinish();
       }
     },
     options.onExecuted,
     options.context,
+    options.onError,
   );
 };

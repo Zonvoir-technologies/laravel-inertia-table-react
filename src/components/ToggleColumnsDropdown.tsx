@@ -6,7 +6,7 @@ import CommonButton from './Common/CommonButton';
 import CommonDropdown from './Common/CommonDropdown';
 import CommonIcon from './Common/CommonIcon';
 import { useTableConfiguration } from '../config/tableConfig';
-import { useColumnPersistence } from '../hooks/useColumnPersistence';
+import { useColumnReorder } from '../hooks/useColumnReorder';
 
 export type ToggleColumnsDropdownProps = {
   columns: TableColumn[];
@@ -38,9 +38,7 @@ export default function ToggleColumnsDropdown({
       ? reorderable
       : Boolean(table?.reorderable ?? (table?.meta?.reorderable as boolean | undefined));
 
-  const { persistColumnOrder, resetColumnOrder } = useColumnPersistence({
-    table,
-  });
+  const { reorder, reset } = useColumnReorder({ table, tableApi, onReorder, onPersistError });
 
   const [search, setSearch] = useState('');
   const [draggedAttr, setDraggedAttr] = useState<string | null>(null);
@@ -131,28 +129,11 @@ export default function ToggleColumnsDropdown({
     const insertIndex = dropPosition === 'before' ? targetIdx : targetIdx + 1;
     updatedAttrs.splice(Math.max(0, insertIndex), 0, moved);
 
-    const applyOrder = (order: string[]): void => {
-      if (onReorder) {
-        onReorder(order);
-      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
-        tableApi.reorderColumns(order);
-      }
-    };
-
-    applyOrder(updatedAttrs);
-
-    void persistColumnOrder(updatedAttrs).then((saved) => {
-      if (!saved && table && (table.name || table.meta?.table)) {
-        applyOrder(currentAttrs);
-        onPersistError?.(updatedAttrs);
-      }
-    });
+    void reorder(updatedAttrs, currentAttrs);
     onDragEnd();
   };
 
   const handleReset = async (): Promise<void> => {
-    await resetColumnOrder();
-
     const metaCols = table?.meta?.columns;
     const originalOrder = Array.isArray(metaCols)
       ? metaCols
@@ -167,13 +148,7 @@ export default function ToggleColumnsDropdown({
           .filter(Boolean)
       : [];
 
-    if (originalOrder.length > 0) {
-      if (onReorder) {
-        onReorder(originalOrder);
-      } else if (tableApi && typeof tableApi.reorderColumns === 'function') {
-        tableApi.reorderColumns(originalOrder);
-      }
-    }
+    await reset(originalOrder, columns.map(column => column.attribute));
   };
 
   return (
